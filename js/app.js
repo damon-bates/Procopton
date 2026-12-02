@@ -258,7 +258,8 @@ window.P = window.P || {};
   P.screens.why = async function whyScreen(v) {
     const why = await P.kv.get("why", {});
     v.append(P.pageHead("Why", "Who you’re becoming, and what’s at stake if you don’t."));
-    C.why.forEach((sec) => {
+    for (const sec of C.why) {
+      if (sec.id === "anti" && P.soulBlock) v.append(await P.soulBlock());
       const val = why[sec.id] || "";
       const shown = h("div", { class: "why-shown" });
       const paint = (text) => {
@@ -282,7 +283,7 @@ window.P = window.P || {};
       }
       block.append(h("div", { class: "block-head" }, h("h2", { class: "block-title" }, sec.title), editBtn), shown);
       v.append(block);
-    });
+    }
   };
 
   /* ---------- More / settings ---------- */
@@ -444,6 +445,8 @@ window.P = window.P || {};
         if (s.list) { L.push(`**${s.title}:**`); v.split("\n").map((x) => x.trim()).filter(Boolean).forEach((x) => L.push(`- ${x}`)); }
         else L.push(`**${s.title}:** ${v.replace(/\n+/g, " ")}`);
       });
+      const soul = await P.getSoul();
+      if (soul.length) { L.push(`**${await P.soulTitle()}:**`); soul.forEach((x) => L.push(`- ${x.text.replace(/\n+/g, " ")}${x.by ? ` (${x.by})` : ""}`)); }
     }
     const days = (await P.allDays()).filter((d) => d.key >= a && d.key <= b).reverse();
     P.habitCache = await P.getHabits(true);
@@ -589,7 +592,7 @@ window.P = window.P || {};
   }
 
   /* ---------- Boot ---------- */
-  P.VERSION = "1.1.0";
+  P.VERSION = "1.2.0";
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); P.installPrompt = e; });
   window.addEventListener("hashchange", () => P.route());
   async function boot() {

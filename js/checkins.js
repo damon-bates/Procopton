@@ -32,6 +32,7 @@ window.P = window.P || {};
     const why = await P.kv.get("why", {});
     const q = P.quoteFor("morning");
     const todoPicks = P.getTodos ? P.openTodosFor(await P.getTodos(), key).map((x) => x.title) : [];
+    const soulToday = P.getSoul ? P.soulOfDay(await P.getSoul()) : null;
 
     const steps = [
       { id: "pulse", section: "Morning", title: "How are you starting the day?", help: "Quick and honest. Nobody else sees this.",
@@ -52,7 +53,7 @@ window.P = window.P || {};
       { id: "top3", section: "Morning", title: "Your top 3 for today.", help: (yesterday.evening && yesterday.evening.tomorrow && yesterday.evening.tomorrow.some(Boolean)) ? "Carried over from last night’s review. Change anything." : "Three things that would make today a win.",
         render: () => threeWithPicks(m.top3, (v) => (m.top3 = v.slice()), todoPicks, "From your to-do list") },
       { id: "why", section: "Morning", title: "Remember why.", nextLabel: "I’m ready",
-        render: () => P.whyCard(why, true) }
+        render: () => P.whyCard(why, true, soulToday) }
     ];
 
     P.flow({
@@ -168,7 +169,7 @@ window.P = window.P || {};
     return b;
   };
 
-  P.whyCard = function whyCard(why, withAffirmation) {
+  P.whyCard = function whyCard(why, withAffirmation, soul) {
     const parts = [];
     if (why.purpose) parts.push(h("p", { class: "why-purpose" }, why.purpose));
     const ids = (why.identity || "").split("\n").map((s) => s.trim()).filter(Boolean);
@@ -177,6 +178,7 @@ window.P = window.P || {};
       const aff = (why.affirmations || "").split("\n").map((s) => s.trim()).filter(Boolean);
       if (aff.length) parts.push(h("p", { class: "why-aff" }, aff[P.dayOfYear() % aff.length]));
     }
+    if (soul && P.soulEntryView) parts.push(P.soulEntryView(soul, "in-why"));
     if (!parts.length) parts.push(h("p", { class: "q-help" }, "Your why isn’t written yet. Fill it in on the Why tab and it’ll show up here every morning."));
     return h("div", { class: "why-card" }, parts);
   };

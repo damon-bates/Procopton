@@ -242,6 +242,24 @@ p { margin: 0; }
 .rt-row input[type=time] { font-size: 15px; padding: 10px 6px 10px 10px; }
 input[type=time] { width: 100%; background: var(--raise); border: 1px solid var(--line2); border-radius: 12px; color: var(--text); min-height: 46px; }
 
+/* ---------- Words for the soul ---------- */
+.why-soul { background: radial-gradient(120% 70% at 0% 0%, rgba(243, 198, 143, .07), transparent 60%); }
+.soul-feature { padding: 6px 0 4px; }
+.soul-q blockquote { white-space: pre-wrap; }
+.soul-q.big blockquote { font-size: clamp(22px, 6vw, 27px); line-height: 1.38; color: var(--text); font-weight: 380; }
+.soul-q figcaption::before { content: "— "; }
+.soul-actions { margin: 14px 0 6px; gap: 6px 18px; }
+.soul-list { display: grid; margin-top: 6px; }
+.soul-item { display: grid; gap: 4px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 14px 0; color: var(--text); }
+.soul-item:last-child { border-bottom: 0; }
+.soul-item-t { font-style: italic; font-size: 16.5px; line-height: 1.5; color: var(--soft); white-space: pre-wrap; }
+.soul-item-by { font-size: 13.5px; color: var(--muted); }
+.soul-read { min-height: 52vh; display: grid; align-content: center; }
+.soul-q.reader blockquote { font-size: clamp(26px, 7.6vw, 36px); line-height: 1.32; color: var(--text); font-weight: 360; letter-spacing: -0.01em; }
+.soul-q.reader figcaption { font-size: 15px; margin-top: 18px; }
+.soul-q.in-why:not(:first-child) { border-top: 1px solid var(--line); padding-top: 16px; }
+.soul-q.in-why blockquote { font-size: 18px; color: var(--soft); }
+
 /* ---------- Quote ---------- */
 .quote { margin: 0; }
 .quote blockquote { margin: 0; font-style: italic; font-size: 18px; line-height: 1.5; color: var(--soft); font-weight: 380; }
@@ -435,7 +453,7 @@ input[type=date] { min-height: 50px; min-width: 0; display: block; padding: 13px
 /* ---------- Why ---------- */
 .why-block .why-shown { display: grid; gap: 10px; }
 .why-block .why-shown p { font-size: 17.5px; color: var(--text); line-height: 1.55; }
-.why-block .why-shown p.q-help { font-size: 15.5px; color: var(--muted); }
+.why-block .why-shown p.q-help, .why-purpose .why-shown p.q-help { font-size: 15.5px !important; color: var(--muted); }
 .why-purpose .why-shown p, .why-purpose p { font-size: 20px !important; line-height: 1.45; }
 .why-anti { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--ember) 70%, transparent); }
 .why-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
