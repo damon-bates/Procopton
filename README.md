@@ -1,1 +1,30 @@
 # Procopton
+
+*Prokopton*: Epictetus's word for the student who hasn't arrived yet but is making progress. One percent a day.
+
+A private, phone-first app for:
+
+- **Morning check-in** (in the style of Marcus Aurelius): pulse, what's in your control, what might test you, one virtue, top 3 and your why.
+- **Evening review** (in the style of Seneca): six life areas scored 1–10, what went well, where you fell short, your 1%, and tomorrow's top 3.
+- **Reset**: an SOS for trigger moments (breathing with vibration, grounding, "is this actually true?", and a held message), then a full debrief: trace the sequence, find the unmet need, hold the boy, respond as the man. Debriefs build a trigger map of your patterns over time.
+- **Why**: purpose, identity, goals, affirmations and anti-vision.
+- **Journal**: 30-day trends for each area.
+- **Send to Claude**: pick a date range and sections, then share a clean summary to the Claude app.
+
+## Privacy
+
+There is no account, server or database. Everything you enter is stored only in your browser's storage on your phone. This repo holds code only. Use **More → Back up now** every week or two and save the file somewhere safe.
+
+## Install on Android
+
+1. Open the site in Chrome.
+2. Tap the three-dot menu, then **Install app** (or **Add to home screen**).
+3. Press and hold the icon to jump straight into Reset.
+
+## Updating
+
+Change the files, bump `VERSION` in `sw.js` and `P.VERSION` in `js/app.js`, then push. Phones pick up the new version the next time the app opens with signal.
+
+## Credits
+
+Reset follows the five-step trigger process taught by Ryan Mosby White, written in our own words. Stoic lines are from public-domain translations: Marcus Aurelius (George Long, 1862), Epictetus (George Long, 1877), Seneca's Moral Letters (Richard M. Gummere, 1917–25) and On Anger (Aubrey Stewart, 1900). Font: Archivo (SIL Open Font License, see `fonts/OFL.txt`).

@@ -1,0 +1,21 @@
+{
+  "name": "Procopton",
+  "short_name": "Procopton",
+  "description": "Daily Stoic check-ins and a trigger reset. One percent a day.",
+  "id": "./",
+  "start_url": "./#/today",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f1722",
+  "theme_color": "#0f1722",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Reset now", "short_name": "Reset", "description": "Breathe, ground and catch a trigger", "url": "./#/sos", "icons": [{ "src": "./icons/reset-96.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Morning check-in", "short_name": "Morning", "url": "./#/today" }
+  ]
+}

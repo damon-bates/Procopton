@@ -1,0 +1,556 @@
+/* Procopton — screens, navigation, lock, onboarding, export and backup. */
+window.P = window.P || {};
+(function () {
+  const h = P.h, C = P.content;
+  P.screens = P.screens || {};
+  const view = () => document.getElementById("view");
+
+  /* ---------- Router ---------- */
+  const tabs = [
+    { id: "today", label: "Today", icon: "today" },
+    { id: "journal", label: "Journal", icon: "journal" },
+    { id: "reset", label: "Reset", icon: "reset", special: true },
+    { id: "why", label: "Why", icon: "why" },
+    { id: "more", label: "More", icon: "more" }
+  ];
+  P.go = (hash) => { if (location.hash !== hash) location.hash = hash; else P.route(); };
+  P.route = async function route() {
+    const hash = location.hash || "#/today";
+    const id = (hash.replace("#/", "").split("?")[0]) || "today";
+    if (id === "sos") { history.replaceState(null, "", "#/reset"); paintNav("reset"); await render("reset"); if (!document.querySelector(".flow")) P.startSOS(P.isLocked()); return; }
+    const tab = tabs.find((t) => t.id === id) ? id : "today";
+    paintNav(tab);
+    await render(tab);
+  };
+  async function render(tab) {
+    const v = view();
+    const fresh = h("div", { class: "screen screen-" + tab });
+    try { await P.screens[tab](fresh); }
+    catch (e) { console.error(e); fresh.append(h("p", { class: "q-help" }, "Something went wrong loading this screen. Close and reopen the app.")); }
+    v.replaceChildren(fresh);
+    if (document.body.dataset.tab !== tab) window.scrollTo(0, 0);
+    document.body.dataset.tab = tab;
+  }
+  function paintNav(active) {
+    const nav = document.getElementById("nav");
+    if (!nav.childElementCount) {
+      tabs.forEach((t) => nav.append(h("a", { href: "#/" + t.id, class: "tab" + (t.special ? " tab-reset" : ""), "data-tab": t.id, "aria-label": t.label },
+        P.svg(P.icons[t.icon]), h("span", { class: "tab-label" }, t.label))));
+    }
+    nav.querySelectorAll(".tab").forEach((a) => { const on = a.dataset.tab === active; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  }
+
+  /* ---------- Sky (the one bold thing): reflects time of day ---------- */
+  function skyFor(date) {
+    const hr = date.getHours() + date.getMinutes() / 60;
+    if (hr >= 4.5 && hr < 10.5) return "dawn";
+    if (hr >= 10.5 && hr < 16) return "day";
+    if (hr >= 16 && hr < 19.5) return "dusk";
+    return "night";
+  }
+  function sky(greeting, sub) {
+    const now = new Date();
+    const phase = skyFor(now);
+    const hr = now.getHours() + now.getMinutes() / 60;
+    /* Sun travels an arc from 5am to 8pm; outside that, the moon sits high. */
+    const t = Math.min(1, Math.max(0, (hr - 5) / 15));
+    /* A low arc along the horizon, kept clear of the greeting above it. */
+    const x = 8 + t * 84, y = 97 - Math.sin(t * Math.PI) * 26;
+    const body = phase === "night" ? h("span", { class: "moon", style: { left: "80%", top: "70%" } }) : h("span", { class: "sun", style: { left: x + "%", top: y + "%" } });
+    return h("header", { class: "sky sky-" + phase },
+      h("div", { class: "sky-glow" }), body, h("div", { class: "horizon" }),
+      h("div", { class: "sky-top" },
+        h("span", { class: "sky-date" }, now.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })),
+        h("a", { href: "#/more", class: "icon-btn on-sky", "aria-label": "Settings" }, P.svg(P.icons.more))),
+      h("div", { class: "sky-text" }, h("h1", { class: "greet" }, greeting), sub ? h("p", { class: "sky-sub" }, sub) : null));
+  }
+  P.skyPhase = () => skyFor(new Date());
+
+  /* ---------- Today ---------- */
+  P.screens.today = async function today(v) {
+    const key = P.todayKey();
+    const day = await P.getDay(key);
+    const name = P.settings.name ? `, ${P.settings.name}` : "";
+    const phase = skyFor(new Date());
+    const greeting = { dawn: `Morning${name}.`, day: `Keep going${name}.`, dusk: `Evening${name}.`, night: `Rest up${name}.` }[phase];
+    const m = day.morning && day.morning.at ? day.morning : null;
+    const e = day.evening && day.evening.at ? day.evening : null;
+    const streak = await P.streak();
+    const sub = streak > 1 ? `${streak} days in a row. Keep the chain.` : "1% better than yesterday. That’s the whole game.";
+    const q = phase === "dusk" || phase === "night" ? P.quoteFor("evening") : P.quoteFor("morning");
+
+    const avg = e ? (C.areas.reduce((t, a) => t + (e.scores[a.id] || 0), 0) / C.areas.length).toFixed(1) : null;
+    const virtue = m && C.virtues.find((x) => x.id === m.virtue);
+
+    const dawnNode = h("li", { class: "node" + (m ? " done" : (phase === "dawn" ? " now" : "")) },
+      h("span", { class: "dot" }),
+      h("div", { class: "node-body" },
+        h("div", { class: "node-head" }, h("h2", null, "Morning check-in"), m ? h("span", { class: "node-time" }, P.fmtTime(m.at)) : null),
+        m ? h("p", { class: "node-sum" }, `Sleep ${m.pulse.sleep || "–"}, energy ${m.pulse.energy || "–"}, mood ${m.pulse.mood || "–"}.`)
+          : h("p", { class: "node-sum" }, "Pulse, what’s in your control, what might test you, and your why."),
+        P.btn(m ? "View or edit" : "Start morning", P.startMorning, m ? "small outline" : "primary")));
+
+    const top3 = (day.morning && day.morning.top3) || [];
+    const done3 = (day.morning && day.morning.top3Done) || [false, false, false];
+    const dayNode = h("li", { class: "node" + (phase === "day" ? " now" : "") + (m ? "" : " muted") },
+      h("span", { class: "dot" }),
+      h("div", { class: "node-body" },
+        h("div", { class: "node-head" }, h("h2", null, "Today’s top 3")),
+        top3.some(Boolean)
+          ? h("div", { class: "checklist" }, top3.map((t, i) => t ? P.checkRow(t, done3[i], async (val) => { const d = await P.getDay(key); d.morning.top3Done = d.morning.top3Done || [false, false, false]; d.morning.top3Done[i] = val; await P.saveDay(d); }) : null))
+          : h("p", { class: "node-sum" }, "Set in your morning check-in."),
+        virtue ? h("p", { class: "virtue-line" }, h("strong", null, virtue.name), `. ${virtue.line}`) : null));
+
+    const duskNode = h("li", { class: "node" + (e ? " done" : (phase === "dusk" || phase === "night" ? " now" : "")) },
+      h("span", { class: "dot" }),
+      h("div", { class: "node-body" },
+        h("div", { class: "node-head" }, h("h2", null, "Evening review"), e ? h("span", { class: "node-time" }, P.fmtTime(e.at)) : null),
+        e ? h("p", { class: "node-sum" }, `Day scored ${avg} on average. ${e.onePercent ? "Your 1%: " + e.onePercent : ""}`)
+          : h("p", { class: "node-sum" }, "Score six areas, review the day, set tomorrow."),
+        P.btn(e ? "View or edit" : "Start evening", P.startEvening, e ? "small outline" : (phase === "dusk" || phase === "night" ? "primary" : "outline"))));
+
+    const why = await P.kv.get("why", {});
+    const nudge = await backupNudge();
+    v.append(
+      sky(greeting, sub),
+      h("div", { class: "today-body" },
+        P.quote(q, "today-quote"),
+        h("ol", { class: "dayline", "aria-label": "Your day" }, dawnNode, dayNode, duskNode),
+        why.purpose ? h("section", { class: "block why-mini" }, h("h2", { class: "block-title" }, "Why you’re doing this"), h("p", null, why.purpose), h("a", { href: "#/why", class: "text-link" }, "Open your why")) : null,
+        nudge));
+  };
+
+  async function backupNudge() {
+    const days = await P.allDays();
+    if (days.length < 5) return null;
+    const last = P.settings.lastBackup ? new Date(P.settings.lastBackup) : null;
+    if (last && Date.now() - last < 14 * 864e5) return null;
+    return h("section", { class: "block nudge" },
+      h("p", null, last ? `Last backup was ${Math.round((Date.now() - last) / 864e5)} days ago.` : "You haven’t backed up yet. Everything lives on this phone only."),
+      P.btn("Back up now", P.backup, "small outline"));
+  }
+
+  P.streak = async function streak() {
+    let n = 0, k = P.todayKey();
+    const today = await P.getDay(k);
+    if (!(today.evening && today.evening.at) && !(today.morning && today.morning.at)) k = P.addDays(k, -1);
+    for (let i = 0; i < 400; i++) {
+      const d = await P.db.get("days", k);
+      if (d && ((d.evening && d.evening.at) || (d.morning && d.morning.at))) { n++; k = P.addDays(k, -1); } else break;
+    }
+    return n;
+  };
+
+  /* ---------- Journal ---------- */
+  P.screens.journal = async function journal(v) {
+    const days = await P.allDays();
+    const scored = days.filter((d) => d.evening && d.evening.scores && d.evening.at);
+    v.append(h("header", { class: "page-head" }, h("h1", null, "Journal"), h("p", { class: "page-sub" }, "Your days, and where they’re heading.")));
+    if (!days.length) {
+      v.append(h("section", { class: "block empty" }, h("p", null, "Nothing here yet. Do your first check-in on Today and it’ll show up here."), P.btn("Go to Today", () => P.go("#/today"), "outline")));
+      return;
+    }
+    /* Trends: last 30 days per area */
+    const keys = []; for (let i = 29; i >= 0; i--) keys.push(P.addDays(P.todayKey(), -i));
+    const byKey = Object.fromEntries(days.map((d) => [d.key, d]));
+    const trend = h("section", { class: "block" }, h("h2", { class: "block-title" }, "Last 30 days"));
+    if (scored.length < 2) trend.append(h("p", { class: "q-help" }, "Trends appear after two evening reviews."));
+    else {
+      C.areas.forEach((a) => {
+        const vals = keys.map((k) => byKey[k] && byKey[k].evening && byKey[k].evening.at ? byKey[k].evening.scores[a.id] : null);
+        const real = vals.filter((x) => x);
+        const last7 = vals.slice(-7).filter((x) => x), prev7 = vals.slice(-14, -7).filter((x) => x);
+        const avg7 = last7.length ? last7.reduce((t, x) => t + x, 0) / last7.length : null;
+        const avgPrev = prev7.length ? prev7.reduce((t, x) => t + x, 0) / prev7.length : null;
+        const delta = avg7 !== null && avgPrev !== null ? avg7 - avgPrev : null;
+        trend.append(h("div", { class: "trend" },
+          h("div", { class: "trend-k" }, h("span", null, a.name), h("span", { class: "trend-v" }, avg7 !== null ? avg7.toFixed(1) : (real.length ? real[real.length - 1] : "–"),
+            delta !== null && Math.abs(delta) >= 0.1 ? h("span", { class: "delta " + (delta > 0 ? "up" : "down") }, (delta > 0 ? "+" : "") + delta.toFixed(1)) : null)),
+          spark(vals)));
+      });
+      trend.append(h("p", { class: "q-help small" }, "Big number is your 7-day average. The small one is the change from the week before."));
+    }
+    v.append(trend);
+    v.append(h("section", { class: "block" }, h("h2", { class: "block-title" }, "Days"),
+      h("div", { class: "rows" }, days.slice(0, 120).map((d) => {
+        const e = d.evening && d.evening.at ? d.evening : null, m = d.morning && d.morning.at ? d.morning : null;
+        const avg = e ? (C.areas.reduce((t, a) => t + (e.scores[a.id] || 0), 0) / C.areas.length).toFixed(1) : null;
+        const meta = [m ? "Morning" : null, e ? "Evening" : null].filter(Boolean).join(" and ") || "Started";
+        return h("button", { type: "button", class: "list-row", onclick: () => P.viewDay(d) },
+          h("span", { class: "list-main" }, h("span", { class: "list-title" }, P.fmtDay(d.key)), h("span", { class: "list-meta" }, meta + (e && e.onePercent ? `. 1%: ${e.onePercent}` : ""))),
+          avg ? h("span", { class: "list-score" }, avg) : null);
+      }))));
+  };
+
+  function spark(vals) {
+    const W = 300, H = 44, n = vals.length;
+    const pts = vals.map((v, i) => (v ? [i * (W / (n - 1)), H - 4 - ((v - 1) / 9) * (H - 8)] : null));
+    let d = "", pen = false;
+    pts.forEach((p) => { if (!p) { pen = false; return; } d += (pen ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1) + " "; pen = true; });
+    const dots = pts.filter(Boolean).map((p) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="2.2"/>`).join("");
+    const el = h("div", { class: "spark" });
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Trend"><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="mid"/><path d="${d}"/>${dots}</svg>`;
+    return el;
+  }
+
+  P.viewDay = function viewDay(d) {
+    const m = d.morning || {}, e = d.evening || {};
+    const virtue = C.virtues.find((x) => x.id === m.virtue);
+    const rows = [
+      ["Pulse", m.pulse ? `Sleep ${m.pulse.sleep || "–"}, energy ${m.pulse.energy || "–"}, mood ${m.pulse.mood || "–"}` : ""],
+      ["In my control", m.control], ["Not in my control", m.notControl], ["Might test me", m.test], ["How I’ll meet it", m.meet],
+      ["Virtue", virtue ? virtue.name + (e.virtueKept ? ` (${e.virtueKept.toLowerCase()})` : "") : ""],
+      ["Top 3", (m.top3 || []).filter(Boolean).map((t, i) => ((m.top3Done || [])[i] ? "✓ " : "") + t).join("\n")],
+      ["Scores", e.scores ? C.areas.map((a) => `${a.name} ${e.scores[a.id] || "–"}`).join("\n") : ""],
+      ["Trained or moved", e.at ? (e.moved ? "Yes" : "No") : ""],
+      ["Did well", e.wentWell], ["Fell short", e.fellShort], ["Better tomorrow", e.better],
+      ["Triggered", e.triggered ? e.triggered + (e.triggerNote ? `. ${e.triggerNote}` : "") : ""],
+      ["My 1%", e.onePercent], ["Tomorrow’s top 3", (e.tomorrow || []).filter(Boolean).join("\n")]
+    ].filter(([, v]) => v && String(v).trim());
+    P.sheet({
+      title: P.fmtDay(d.key),
+      body: rows.length ? h("dl", { class: "detail" }, rows.map(([k, v]) => [h("dt", null, k), h("dd", null, v)])) : h("p", { class: "sheet-text" }, "Nothing filled in for this day."),
+      actions: [{ label: "Send to Claude", cls: "ghost", onClick: () => P.openExport({ from: d.key, to: d.key }) }, { label: "Close", cls: "primary" }]
+    });
+  };
+
+  /* ---------- Why ---------- */
+  P.screens.why = async function whyScreen(v) {
+    const why = await P.kv.get("why", {});
+    v.append(h("header", { class: "page-head" }, h("h1", null, "Why"), h("p", { class: "page-sub" }, "Who you’re becoming, and what’s at stake if you don’t.")));
+    C.why.forEach((sec) => {
+      const val = why[sec.id] || "";
+      const shown = h("div", { class: "why-shown" });
+      const paint = (text) => {
+        shown.innerHTML = "";
+        if (!text.trim()) { shown.append(h("p", { class: "q-help" }, sec.prompt)); return; }
+        if (sec.list) shown.append(h("ul", { class: "why-list" }, text.split("\n").map((s) => s.trim()).filter(Boolean).map((t) => h("li", null, t))));
+        else shown.append(...text.split(/\n{2,}/).map((p) => h("p", null, p)));
+      };
+      paint(val);
+      const block = h("section", { class: "block why-block why-" + sec.id });
+      const editBtn = h("button", { type: "button", class: "icon-btn", "aria-label": "Edit " + sec.title, onclick: () => edit() }, P.svg(P.icons.edit));
+      function edit() {
+        let draft = why[sec.id] || "";
+        const ed = P.area({ value: draft, onInput: (x) => (draft = x), rows: sec.list ? 5 : 4, placeholder: sec.prompt });
+        const bar = h("div", { class: "row end" },
+          P.btn("Cancel", () => { ed.remove(); bar.remove(); shown.hidden = false; editBtn.hidden = false; }, "small ghost"),
+          P.btn("Save", async () => { why[sec.id] = draft; await P.kv.set("why", why); paint(draft); ed.remove(); bar.remove(); shown.hidden = false; editBtn.hidden = false; P.toast("Saved"); }, "small primary"));
+        shown.hidden = true; editBtn.hidden = true;
+        block.append(ed, bar);
+        ed.querySelector("textarea").focus();
+      }
+      block.append(h("div", { class: "block-head" }, h("h2", { class: "block-title" }, sec.title), editBtn), shown);
+      v.append(block);
+    });
+  };
+
+  /* ---------- More / settings ---------- */
+  P.screens.more = async function more(v) {
+    const S = P.settings;
+    const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted().catch(() => false) : false;
+    v.append(h("header", { class: "page-head" }, h("h1", null, "More"), h("p", { class: "page-sub" }, "Settings, backups, and sending to Claude.")));
+
+    v.append(h("section", { class: "block form" }, h("h2", { class: "block-title" }, "Send to Claude"),
+      h("p", { class: "q-help" }, "Pick the days and what to include. It’s turned into a summary you can share straight to the Claude app. Nothing leaves your phone unless you send it."),
+      P.btn("Choose what to send", () => P.openExport({}), "primary wide", P.icons.share)));
+
+    v.append(h("section", { class: "block form" }, h("h2", { class: "block-title" }, "You"),
+      P.input({ label: "Your first name", value: S.name, onInput: (x) => P.saveSettings({ name: x.trim() }), autocomplete: "given-name" })));
+
+    const pinBlock = h("section", { class: "block form" }, h("h2", { class: "block-title" }, "Lock"),
+      h("p", { class: "q-help" }, S.pinHash ? "Your PIN is on. The Reset button on the lock screen works without it, so it’s there when you need it fast." : "Add a PIN so nobody else can read your entries if they pick up your phone."),
+      h("div", { class: "row" },
+        P.btn(S.pinHash ? "Change PIN" : "Set a PIN", () => P.setPin(), "outline"),
+        S.pinHash ? P.btn("Turn off PIN", async () => { if (confirm("Turn off your PIN?")) { await P.saveSettings({ pinHash: "", pinSalt: "" }); P.route(); } }, "ghost") : null),
+      S.pinHash ? h("div", { class: "field" }, h("span", { class: "field-label" }, "Lock again after leaving the app for"),
+        P.chips({ options: ["1 min", "5 min", "15 min", "1 hour"], selected: [{ 1: "1 min", 5: "5 min", 15: "15 min", 60: "1 hour" }[S.lockAfter] || "5 min"], single: true,
+          onChange: (x) => P.saveSettings({ lockAfter: { "1 min": 1, "5 min": 5, "15 min": 15, "1 hour": 60 }[x[0]] || 5 }) })) : null);
+    v.append(pinBlock);
+
+    v.append(h("section", { class: "block form" }, h("h2", { class: "block-title" }, "Reset"),
+      P.toggle({ label: "Vibrate with the breath", hint: "So you can close your eyes and follow along.", value: S.haptics, onChange: (x) => P.saveSettings({ haptics: x }) }),
+      P.toggle({ label: "Read guidance aloud", hint: "Uses your phone’s built-in voice.", value: S.voice, onChange: (x) => P.saveSettings({ voice: x }) }),
+      h("div", { class: "field" }, h("span", { class: "field-label" }, "Default breathing"),
+        P.chips({ options: Object.values(C.breathing).map((b) => b.name), selected: [C.breathing[S.breath] ? C.breathing[S.breath].name : C.breathing.sigh.name], single: true,
+          onChange: (x) => { const k = Object.keys(C.breathing).find((y) => C.breathing[y].name === x[0]); if (k) P.saveSettings({ breath: k }); } })),
+      P.input({ label: "Someone you can call", placeholder: "A mate’s name", value: S.supportName, onInput: (x) => P.saveSettings({ supportName: x.trim() }) }),
+      P.input({ label: "Their number", type: "tel", inputmode: "tel", value: S.supportPhone, onInput: (x) => P.saveSettings({ supportPhone: x.trim() }) }),
+      P.input({ label: "Link to Ryan’s resourcing hold", type: "url", placeholder: "Paste the link once you’ve downloaded it", value: S.holdUrl, onInput: (x) => P.saveSettings({ holdUrl: x.trim() }) })));
+
+    v.append(h("section", { class: "block form" }, h("h2", { class: "block-title" }, "Backup"),
+      h("p", { class: "q-help" }, `Everything is stored on this phone only. ${persisted ? "Your phone has marked it to be kept." : ""} Back up every week or two and save the file to Google Drive, so a lost or reset phone doesn’t take your history with it.`),
+      S.lastBackup ? h("p", { class: "q-help small" }, `Last backup: ${new Date(S.lastBackup).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" })}.`) : null,
+      h("div", { class: "row" }, P.btn("Back up now", P.backup, "outline"), P.btn("Restore a backup", P.restore, "ghost"))));
+
+    if (P.installPrompt) v.append(h("section", { class: "block form" }, h("h2", { class: "block-title" }, "Install"),
+      h("p", { class: "q-help" }, "Add Procopton to your home screen so it opens like a normal app, even without signal."),
+      P.btn("Install Procopton", async () => { P.installPrompt.prompt(); await P.installPrompt.userChoice; P.installPrompt = null; P.route(); }, "primary")));
+
+    v.append(h("section", { class: "block about" }, h("h2", { class: "block-title" }, "About"),
+      h("p", null, "Procopton, from the Greek for “one who is making progress.” Epictetus used it for the student who hasn’t arrived, but is moving."),
+      h("p", { class: "q-help small" }, "Reset follows the five-step trigger process taught by Ryan Mosby White, in our own words. Stoic lines are from public-domain translations by George Long, Richard M. Gummere and Aubrey Stewart."),
+      h("p", { class: "q-help small" }, "Version " + P.VERSION),
+      P.btn("Erase everything", P.eraseAll, "small ghost danger")));
+  };
+
+  /* ---------- PIN and lock ---------- */
+  P.setPin = function setPin() {
+    let first = "";
+    pad({
+      title: "Choose a 4-digit PIN", onDone: (pin, ui) => {
+        if (!first) { first = pin; ui.reset("Enter it again"); return; }
+        if (pin !== first) { first = ""; ui.reset("Didn’t match. Choose a PIN"); ui.shake(); return; }
+        const salt = P.uid();
+        P.hashPin(pin, salt).then(async (hash) => { await P.saveSettings({ pinHash: hash, pinSalt: salt }); ui.close(); P.toast("PIN set"); P.route(); });
+      }, cancellable: true
+    });
+  };
+  let lockUI = null;
+  P.isLocked = () => !!lockUI;
+  P.lock = function lock() {
+    if (!P.settings.pinHash) return;
+    if (lockUI) return;
+    lockUI = pad({
+      title: "Enter your PIN", lockScreen: true,
+      onDone: async (pin, ui) => {
+        const hash = await P.hashPin(pin, P.settings.pinSalt);
+        if (hash === P.settings.pinHash) { ui.close(); lockUI = null; P.ssSet("p-unlocked", String(Date.now())); P.route(); }
+        else { ui.shake(); ui.reset("Wrong PIN. Try again"); }
+      }
+    });
+  };
+  function pad({ title, onDone, cancellable, lockScreen }) {
+    let pin = "";
+    const label = h("p", { class: "pad-title" }, title);
+    const dots = h("div", { class: "pad-dots" }, [0, 1, 2, 3].map(() => h("span")));
+    const paintDots = () => dots.querySelectorAll("span").forEach((d, i) => d.classList.toggle("on", i < pin.length));
+    const press = (k) => {
+      if (k === "del") pin = pin.slice(0, -1); else if (pin.length < 4) pin += k;
+      paintDots(); P.buzz(6);
+      if (pin.length === 4) setTimeout(() => onDone(pin, ui), 120);
+    };
+    const keys = h("div", { class: "pad-keys" }, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"].map((k) =>
+      k ? h("button", { type: "button", class: "pad-key" + (k === "del" ? " del" : ""), "aria-label": k === "del" ? "Delete" : k, onclick: () => press(k) }, k === "del" ? P.svg(P.icons.back) : k) : h("span")));
+    const root = h("div", { class: "pad" + (lockScreen ? " lockscreen" : ""), role: "dialog", "aria-modal": "true", "aria-label": title },
+      h("div", { class: "pad-inner" },
+        lockScreen ? h("div", { class: "pad-brand" }, h("span", { class: "wordmark" }, "Procopton")) : null,
+        label, dots, keys,
+        lockScreen ? h("button", { type: "button", class: "btn calm wide", onclick: () => P.startSOS(true) }, "I’m triggered. Reset now") : null,
+        cancellable ? P.btn("Cancel", () => ui.close(), "ghost") : null));
+    const onKey = (e) => { if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === "Backspace") press("del"); };
+    window.addEventListener("keydown", onKey);
+    const ui = {
+      reset(t) { pin = ""; paintDots(); label.textContent = t; },
+      shake() { dots.classList.remove("shake"); void dots.offsetWidth; dots.classList.add("shake"); P.buzz([30, 40, 30]); },
+      close() { window.removeEventListener("keydown", onKey); root.classList.remove("in"); setTimeout(() => root.remove(), 200); }
+    };
+    document.body.append(root);
+    requestAnimationFrame(() => root.classList.add("in"));
+    return ui;
+  }
+
+  /* Lock again after the app has been in the background for a while. */
+  let hiddenAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (P.settings.pinHash && hiddenAt && Date.now() - hiddenAt > (P.settings.lockAfter || 5) * 60000) P.lock();
+  });
+
+  /* ---------- Send to Claude ---------- */
+  P.openExport = async function openExport({ from, to }) {
+    const today = P.todayKey();
+    const st = { from: from || P.addDays(today, -6), to: to || today, morning: true, evening: true, resets: false, why: false, note: "" };
+    const body = h("div", { class: "stack" });
+    const range = P.chips({ options: ["Today", "Last 7 days", "Last 30 days"], selected: from ? [] : ["Last 7 days"], single: true,
+      onChange: (x) => { const n = { Today: 0, "Last 7 days": 6, "Last 30 days": 29 }[x[0]]; if (n !== undefined) { st.from = P.addDays(today, -n); st.to = today; fromI.querySelector("input").value = st.from; toI.querySelector("input").value = st.to; } } });
+    const fromI = P.input({ label: "From", type: "date", value: st.from, onInput: (x) => (st.from = x) });
+    const toI = P.input({ label: "To", type: "date", value: st.to, onInput: (x) => (st.to = x) });
+    body.append(range, h("div", { class: "row two" }, fromI, toI),
+      P.toggle({ label: "Morning check-ins", value: st.morning, onChange: (x) => (st.morning = x) }),
+      P.toggle({ label: "Evening reviews", value: st.evening, onChange: (x) => (st.evening = x) }),
+      P.toggle({ label: "Reset entries", hint: "Your triggers and debriefs. Off by default.", value: st.resets, onChange: (x) => (st.resets = x) }),
+      P.toggle({ label: "My why", value: st.why, onChange: (x) => (st.why = x) }),
+      P.area({ label: "A note to Claude (optional)", value: st.note, onInput: (x) => (st.note = x), rows: 2, placeholder: "Help me look at this week and plan tomorrow." }));
+    P.sheet({
+      title: "Send to Claude", body,
+      actions: [
+        { label: "Cancel", cls: "ghost" },
+        { label: "Copy", cls: "ghost", onClick: async () => { await P.copy(await P.buildExport(st)); return true; } },
+        { label: "Share", cls: "primary", onClick: async () => {
+          const text = await P.buildExport(st);
+          if (navigator.share) { try { await navigator.share({ title: "Procopton", text }); } catch (e) { if (e && e.name !== "AbortError") await P.copy(text); } }
+          else await P.copy(text);
+        } }
+      ]
+    });
+  };
+
+  P.buildExport = async function buildExport(st) {
+    const L = [];
+    const [a, b] = st.from <= st.to ? [st.from, st.to] : [st.to, st.from];
+    L.push(`# Procopton: ${a === b ? P.fmtDay(a) : `${P.fmtShort(a)} to ${P.fmtShort(b)}`}`);
+    if (st.note && st.note.trim()) L.push("", st.note.trim());
+    if (st.why) {
+      const why = await P.kv.get("why", {});
+      L.push("", "## My why");
+      C.why.forEach((s) => {
+        const v = (why[s.id] || "").trim(); if (!v) return;
+        if (s.list) { L.push(`**${s.title}:**`); v.split("\n").map((x) => x.trim()).filter(Boolean).forEach((x) => L.push(`- ${x}`)); }
+        else L.push(`**${s.title}:** ${v.replace(/\n+/g, " ")}`);
+      });
+    }
+    const days = (await P.allDays()).filter((d) => d.key >= a && d.key <= b).reverse();
+    days.forEach((d) => {
+      const m = d.morning && d.morning.at ? d.morning : null, e = d.evening && d.evening.at ? d.evening : null;
+      if (!(st.morning && m) && !(st.evening && e)) return;
+      L.push("", `## ${P.fmtDay(d.key)}`);
+      if (st.morning && m) {
+        const virtue = C.virtues.find((x) => x.id === m.virtue);
+        L.push("**Morning**");
+        if (m.pulse) L.push(`- Pulse: sleep ${m.pulse.sleep || "–"}, energy ${m.pulse.energy || "–"}, mood ${m.pulse.mood || "–"}`);
+        if (m.control) L.push(`- In my control: ${m.control}`);
+        if (m.notControl) L.push(`- Not in my control: ${m.notControl}`);
+        if (m.test) L.push(`- Might test me: ${m.test}`);
+        if (m.meet) L.push(`- How I'll meet it: ${m.meet}`);
+        if (virtue) L.push(`- Virtue: ${virtue.name}`);
+        if (m.top3 && m.top3.some(Boolean)) L.push(`- Top 3: ${m.top3.filter(Boolean).map((t, i) => t + ((m.top3Done || [])[i] ? " (done)" : "")).join("; ")}`);
+      }
+      if (st.evening && e) {
+        L.push("**Evening**");
+        L.push(`- Scores: ${C.areas.map((x) => `${x.name} ${e.scores[x.id] || "–"}`).join(", ")}`);
+        L.push(`- Trained or moved: ${e.moved ? "yes" : "no"}`);
+        if (e.virtueKept) L.push(`- Practised the virtue: ${e.virtueKept}`);
+        if (e.wentWell) L.push(`- Did well: ${e.wentWell}`);
+        if (e.fellShort) L.push(`- Fell short: ${e.fellShort}`);
+        if (e.better) L.push(`- Better tomorrow: ${e.better}`);
+        if (e.triggered) L.push(`- Triggered: ${e.triggered}${e.triggerNote ? `. ${e.triggerNote}` : ""}`);
+        if (e.onePercent) L.push(`- My 1%: ${e.onePercent}`);
+        if (e.tomorrow && e.tomorrow.some(Boolean)) L.push(`- Tomorrow's top 3: ${e.tomorrow.filter(Boolean).join("; ")}`);
+      }
+    });
+    if (st.resets) {
+      const rs = (await P.allResets()).filter((r) => { const k = P.keyOf(new Date(r.createdAt)); return k >= a && k <= b; }).reverse();
+      if (rs.length) {
+        L.push("", "## Reset entries");
+        rs.forEach((r) => {
+          const s = r.sos || {}, d = r.debrief || {};
+          L.push("", `### ${P.fmtShort(P.keyOf(new Date(r.createdAt)))}, ${P.fmtTime(r.createdAt)} (${r.status === "complete" ? "debriefed" : "not debriefed yet"})`);
+          const names = (ids, list) => (ids || []).map((id) => (list.find((x) => x.id === id) || { name: id }).name).join(", ");
+          const add = (k, v) => { if (v && String(v).trim()) L.push(`- ${k}: ${v}`); };
+          if (r.sos) {
+            if (!r.debrief) { add("State", names(s.state, C.states)); add("Body", [...(s.sensations || []), s.sensationNote].filter(Boolean).join(", ")); }
+            add("What I knew was true in the moment", s.truth); if (s.peak) add("Charge", `${s.peak} at worst, ${s.now || "–"} after Reset`);
+            if (s.held) add("Message I held back", s.held);
+          }
+          if (r.debrief) {
+            add("Body", [...(d.sensations || []), d.sensationNote].filter(Boolean).join(", "));
+            add("What happened", d.what); add("Before", d.before); add("Cue", [...(d.cue || []), d.cueNote].filter(Boolean).join(", "));
+            add("State", names(d.state, C.states)); add("Felt", [...(d.feelings || []), d.feelingNote].filter(Boolean).join(", "));
+            add("Thoughts", d.thoughts); add("Protected by", [...(d.behaviours || []), d.behaviourNote].filter(Boolean).join(", "));
+            add("The part that showed up", [d.partAge ? `about ${d.partAge} years old` : "", d.part].filter(Boolean).join(", "));
+            add("Old belief", d.belief); add("Where it started", d.origin); add("Unmet need", names(d.needs, C.needs));
+            add("What's true now", d.truth); add("I feel", d.feel); add("I need", d.ask); add("Next move", (d.next || []).join(", "));
+          }
+        });
+      }
+    }
+    if (L.length <= 2) L.push("", "(No entries in this range.)");
+    L.push("", "_Sent from Procopton._");
+    return L.join("\n");
+  };
+
+  /* ---------- Backup ---------- */
+  P.backup = async function backup() {
+    const data = { app: "procopton", version: 1, exportedAt: new Date().toISOString(), days: await P.db.all("days"), resets: await P.db.all("resets"), kv: (await P.db.all("kv")).filter((x) => x.k !== "settings"), settings: { ...P.settings, pinHash: "", pinSalt: "" } };
+    const text = JSON.stringify(data);
+    const name = `procopton-backup-${P.todayKey()}.json`;
+    let shared = false;
+    try {
+      const file = new File([text], name, { type: "application/json" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Procopton backup" }); shared = true; }
+    } catch (e) { if (e && e.name === "AbortError") return; }
+    if (!shared) P.download(name, text);
+    await P.saveSettings({ lastBackup: new Date().toISOString() });
+    P.toast("Backup saved");
+    if (location.hash === "#/more" || location.hash === "#/today" || !location.hash) P.route();
+  };
+  P.restore = function restore() {
+    const inp = h("input", { type: "file", accept: "application/json,.json", style: { display: "none" } });
+    inp.addEventListener("change", async () => {
+      const f = inp.files && inp.files[0]; if (!f) return;
+      try {
+        const data = JSON.parse(await f.text());
+        if (data.app !== "procopton") throw new Error("not ours");
+        if (!confirm(`Restore this backup from ${new Date(data.exportedAt).toLocaleDateString("en-AU")}? Entries with the same date are replaced by the backup.`)) return;
+        for (const d of data.days || []) await P.db.put("days", d);
+        for (const r of data.resets || []) await P.db.put("resets", r);
+        for (const k of data.kv || []) await P.db.put("kv", k);
+        if (data.settings) { const keep = { pinHash: P.settings.pinHash, pinSalt: P.settings.pinSalt }; await P.saveSettings({ ...data.settings, ...keep }); }
+        P.toast("Backup restored"); P.route();
+      } catch (e) { P.toast("That file isn’t a Procopton backup."); }
+      inp.remove();
+    });
+    document.body.append(inp); inp.click();
+  };
+  P.eraseAll = async function eraseAll() {
+    if (!confirm("Erase every check-in, Reset entry and setting on this phone? This can’t be undone.")) return;
+    if (prompt("Type ERASE to confirm") !== "ERASE") { P.toast("Nothing was erased."); return; }
+    await P.db.clear("days"); await P.db.clear("resets"); await P.db.clear("kv");
+    P.settings = { ...P.defaultSettings };
+    location.hash = "#/today"; location.reload();
+  };
+
+  /* ---------- Onboarding ---------- */
+  function onboard() {
+    const st = { name: "" };
+    const steps = [
+      { id: "hello", kicker: "Welcome", title: "Procopton.", nextLabel: "Begin",
+        render: () => h("div", { class: "stack" },
+          h("p", { class: "lead" }, "The Stoics had a word for someone who hasn’t arrived yet, but is moving: prokopton. One who is making progress."),
+          h("p", { class: "q-help" }, "This is where you check in every morning and evening, catch yourself when you’re triggered, and keep your why in front of you. One percent a day.")) },
+      { id: "name", title: "What should Procopton call you?", autofocus: true,
+        render: () => P.input({ label: "First name", value: st.name, onInput: (x) => (st.name = x.trim()), autocomplete: "given-name" }) },
+      { id: "private", title: "Everything stays on this phone.", nextLabel: "Got it",
+        render: () => h("div", { class: "stack" },
+          h("p", { class: "lead" }, "There’s no account and no cloud. What you write here never leaves your phone unless you send it to Claude or make a backup."),
+          h("p", { class: "q-help" }, "You can add a PIN under More. The Reset button stays reachable from the lock screen, so it’s there when you need it fast.")) },
+      { id: "install", title: "Put it on your home screen.", nextLabel: "Start",
+        render: () => h("div", { class: "stack" },
+          h("p", { class: "q-help" }, "In Chrome, tap the three-dot menu, then “Add to home screen” or “Install app”. It’ll open full-screen like a normal app and work without signal."),
+          h("p", { class: "q-help" }, "Tip: press and hold the icon to jump straight into Reset."),
+          P.installPrompt ? P.btn("Install now", async () => { P.installPrompt.prompt(); await P.installPrompt.userChoice; P.installPrompt = null; }, "outline") : null) }
+    ];
+    P.flow({
+      theme: "dawn", steps, state: st, finishLabel: "Start",
+      onSave: async (s, done) => { if (done) { await P.saveSettings({ name: s.name, onboarded: true }); } },
+      onDone: () => P.route(),
+      onClose: async () => { await P.saveSettings({ name: st.name, onboarded: true }); P.route(); }
+    });
+  }
+
+  /* ---------- Boot ---------- */
+  P.VERSION = "1.0.0";
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); P.installPrompt = e; });
+  window.addEventListener("hashchange", () => P.route());
+  async function boot() {
+    await P.loadSettings();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    if ("speechSynthesis" in window) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }
+    const wantsSOS = location.hash.startsWith("#/sos");
+    if (wantsSOS) { history.replaceState(null, "", "#/reset"); }
+    await P.route();
+    if (P.settings.pinHash) {
+      const last = Number(P.ssGet("p-unlocked") || 0);
+      if (!last || Date.now() - last > (P.settings.lockAfter || 5) * 60000) P.lock();
+    }
+    if (wantsSOS) P.startSOS(P.isLocked());
+    else if (!P.settings.onboarded) onboard();
+    if (P.memoryOnly) setTimeout(() => P.toast("Preview mode: nothing you enter here is saved."), 900);
+    document.documentElement.classList.add("ready");
+  }
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+  }
+  boot();
+})();
