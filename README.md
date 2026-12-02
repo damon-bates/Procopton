@@ -7,6 +7,8 @@ A private, phone-first app for:
 - **Morning check-in** (in the style of Marcus Aurelius): pulse, what's in your control, what might test you, one virtue, top 3 and your why.
 - **Evening review** (in the style of Seneca): six life areas scored 1–10, what went well, where you fell short, your 1%, and tomorrow's top 3.
 - **Reset**: an SOS for trigger moments (breathing with vibration, grounding, "is this actually true?", and a held message), then a full debrief: trace the sequence, find the unmet need, hold the boy, respond as the man. Debriefs build a trigger map of your patterns over time.
+- **Habits**: minimum / normal / full levels, scheduled days, the identity each habit votes for, habit stacking, streaks and a don't-miss-twice warning.
+- **Plan**: a workday and day-off routine with what's now and next, a to-do list that feeds your morning top 3, and a quick log for touching base through the day.
 - **Why**: purpose, identity, goals, affirmations and anti-vision.
 - **Journal**: 30-day trends for each area.
 - **Send to Claude**: pick a date range and sections, then share a clean summary to the Claude app.

@@ -178,6 +178,7 @@ P.download = (filename, text, type) => {
 /* ---------- Icons (stroke, 24px grid) ---------- */
 P.icons = {
   today: '<svg viewBox="0 0 24 24"><path d="M3 17h18M6.5 17a5.5 5.5 0 0 1 11 0M12 5v2.5M5.2 9.2l1.6 1.6M18.8 9.2l-1.6 1.6"/></svg>',
+  habits: '<svg viewBox="0 0 24 24"><path d="M4 19h4v-4h4v-4h4V7h4"/></svg>',
   journal: '<svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3.5-4 3 2.5L19 8"/></svg>',
   reset: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3.5"/></svg>',
   why: '<svg viewBox="0 0 24 24"><path d="M12 3v18M12 3l-4 4M12 3l4 4M7 13h10M8.5 17.5h7"/></svg>',

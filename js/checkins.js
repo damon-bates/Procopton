@@ -3,6 +3,24 @@ window.P = window.P || {};
 (function () {
   const h = P.h, C = P.content;
 
+  /* Three priority lines plus tap-to-fill suggestions (from your to-dos or unfinished items). */
+  function threeWithPicks(values, onChange, picks, pickLabel) {
+    const wrap = h("div", { class: "stack" });
+    const draw = () => {
+      wrap.innerHTML = "";
+      wrap.append(P.three({ values, onChange: (v) => { v.forEach((x, i) => (values[i] = x)); onChange(values); }, placeholders: ["Most important", "Second", "Third"] }));
+      const left = picks.filter((t) => !values.includes(t));
+      if (left.length) wrap.append(h("div", { class: "field" }, h("span", { class: "field-label" }, pickLabel),
+        P.chips({ options: left, selected: [], onChange: (x) => {
+          const t = x[0]; const i = values.findIndex((y) => !y || !y.trim());
+          if (i === -1) { P.toast("All three are set. Clear one first."); return; }
+          values[i] = t; onChange(values); draw();
+        } })));
+    };
+    draw();
+    return wrap;
+  }
+
   P.startMorning = async function startMorning() {
     const key = P.todayKey();
     const day = await P.getDay(key);
@@ -13,6 +31,7 @@ window.P = window.P || {};
     m.top3Done = m.top3Done || [false, false, false];
     const why = await P.kv.get("why", {});
     const q = P.quoteFor("morning");
+    const todoPicks = P.getTodos ? P.openTodosFor(await P.getTodos(), key).map((x) => x.title) : [];
 
     const steps = [
       { id: "pulse", section: "Morning", title: "How are you starting the day?", help: "Quick and honest. Nobody else sees this.",
@@ -31,7 +50,7 @@ window.P = window.P || {};
       { id: "virtue", section: "Morning", title: "Pick one virtue to practise.", help: "Just one. Keep it in mind all day.",
         render: () => P.choices({ options: C.virtues, selected: m.virtue ? [m.virtue] : [], onChange: (v) => (m.virtue = v[0]) }) },
       { id: "top3", section: "Morning", title: "Your top 3 for today.", help: (yesterday.evening && yesterday.evening.tomorrow && yesterday.evening.tomorrow.some(Boolean)) ? "Carried over from last night’s review. Change anything." : "Three things that would make today a win.",
-        render: () => P.three({ values: m.top3, onChange: (v) => (m.top3 = v), placeholders: ["Most important", "Second", "Third"] }) },
+        render: () => threeWithPicks(m.top3, (v) => (m.top3 = v.slice()), todoPicks, "From your to-do list") },
       { id: "why", section: "Morning", title: "Remember why.", nextLabel: "I’m ready",
         render: () => P.whyCard(why, true) }
     ];
@@ -59,6 +78,15 @@ window.P = window.P || {};
     const top3Done = (morning && morning.top3Done) ? morning.top3Done.slice() : [false, false, false];
     const resets = (await P.allResets()).filter((r) => P.keyOf(new Date(r.createdAt)) === key || (new Date(r.createdAt).getHours() < 4 && P.addDays(P.keyOf(new Date(r.createdAt)), -1) === key));
     const q = P.quoteFor("evening");
+    const habitsToday = P.habitsToday ? await P.habitsToday(key) : [];
+    const days = await P.allDays();
+    const byKey = Object.fromEntries(days.map((d) => [d.key, d]));
+    const todosAll = P.getTodos ? await P.getTodos() : [];
+    const carry = () => {
+      const undone = morning && morning.top3 ? morning.top3.filter((t, i) => t && !top3Done[i]) : [];
+      const tmr = todosAll.filter((x) => !x.done && x.due && x.due <= P.addDays(key, 1)).map((x) => x.title);
+      return [...new Set([...undone, ...tmr])];
+    };
 
     const steps = [
       { id: "scores", section: "Evening", title: "Score your day.", help: "One to ten, gut feel. These build your trends.", wide: true,
@@ -73,12 +101,16 @@ window.P = window.P || {};
         render: () => {
           const virtue = C.virtues.find((v) => v.id === morning.virtue);
           return h("div", { class: "stack" },
-            (morning.top3 || []).some(Boolean) ? h("div", { class: "checklist" }, morning.top3.map((t, i) => t ? P.checkRow(t, top3Done[i], (v) => { top3Done[i] = v; e.top3Done = top3Done.slice(); }) : null)) : h("p", { class: "q-help" }, "You didn’t set a top 3 this morning."),
+            (morning.top3 || []).some(Boolean) ? h("div", { class: "checklist" }, morning.top3.map((t, i) => t ? P.checkRow(t, top3Done[i], (v) => { top3Done[i] = v; e.top3Done = top3Done.slice(); P.syncTodo && P.syncTodo(t, v); const x = todosAll.find((y) => y.title.trim().toLowerCase() === t.trim().toLowerCase()); if (x) x.done = v; }) : null)) : h("p", { class: "q-help" }, "You didn’t set a top 3 this morning."),
             virtue ? h("div", { class: "field" }, h("span", { class: "field-label" }, `Did you practise ${virtue.name.toLowerCase()}?`),
               P.chips({ options: ["Yes", "Partly", "Not today"], selected: e.virtueKept ? [e.virtueKept] : [], single: true, onChange: (v) => (e.virtueKept = v[0]) })) : null);
         } },
+      { id: "habits", section: "Evening", title: "Your habits today.", help: "Mark what you did. The minimum still counts.", when: () => habitsToday.length > 0,
+        render: () => { byKey[key] = byKey[key] || { key }; return h("div", { class: "habit-list compact" }, habitsToday.map((x) => P.habitRow(x, byKey, key, { compact: true, onChange: async () => { byKey[key] = await P.getDay(key); } }))); } },
       { id: "review", section: "Evening", title: "Review the day.", help: "Seneca did this every night: go back over the day, honestly, without beating yourself up.",
         render: () => h("div", { class: "stack" },
+          (day.log || []).length ? h("div", { class: "echo" }, h("span", { class: "field-label" }, "Your log today"),
+            h("ul", { class: "log mini" }, day.log.map((x) => h("li", null, h("span", { class: "log-t" }, P.fmtTime(x.at)), h("span", { class: "log-x" }, [x.tags.join(", "), x.text].filter(Boolean).join(". ")))))) : null,
           P.area({ label: "What did I do well?", value: e.wentWell, onInput: (v) => (e.wentWell = v) }),
           P.area({ label: "Where did I fall short?", value: e.fellShort, onInput: (v) => (e.fellShort = v) }),
           P.area({ label: "What will I do better tomorrow?", value: e.better, onInput: (v) => (e.better = v) })) },
@@ -98,7 +130,7 @@ window.P = window.P || {};
       { id: "one", section: "Evening", title: "Your 1%.", help: "One small way you were better today than yesterday. Small counts.",
         render: () => P.area({ value: e.onePercent, onInput: (v) => (e.onePercent = v), rows: 2, placeholder: "Didn’t bite back when…" }), autofocus: true },
       { id: "tomorrow", section: "Evening", title: "Set tomorrow’s top 3.", help: "They’ll be waiting for you in the morning.",
-        render: () => P.three({ values: e.tomorrow, onChange: (v) => (e.tomorrow = v), placeholders: ["Most important", "Second", "Third"] }) },
+        render: () => threeWithPicks(e.tomorrow, (v) => (e.tomorrow = v.slice()), carry(), "Carry over") },
       { id: "close", section: "Evening", kicker: "Tonight’s line", nextLabel: "Close the day",
         render: () => h("div", { class: "stack" }, P.quote(q, "big"), h("p", { class: "q-help" }, "That’s the day reviewed. Rest well.")) }
     ];

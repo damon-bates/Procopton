@@ -1,9 +1,9 @@
 /* Procopton service worker: keeps the app working without signal.
    Bump VERSION whenever the app's files change so phones pick up the update. */
-const VERSION = "procopton-v1.0.0";
+const VERSION = "procopton-v1.1.0";
 const FILES = [
   "./", "./index.html", "./manifest.webmanifest", "./css/app.css",
-  "./js/content.js", "./js/core.js", "./js/ui.js", "./js/checkins.js", "./js/reset.js", "./js/app.js",
+  "./js/content.js", "./js/core.js", "./js/ui.js", "./js/checkins.js", "./js/reset.js", "./js/habits.js", "./js/plan.js", "./js/app.js",
   "./fonts/archivo.woff2", "./fonts/archivo-italic.woff2",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/maskable-512.png", "./icons/reset-96.png"
 ];

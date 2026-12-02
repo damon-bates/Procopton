@@ -8,22 +8,24 @@ window.P = window.P || {};
   /* ---------- Router ---------- */
   const tabs = [
     { id: "today", label: "Today", icon: "today" },
-    { id: "journal", label: "Journal", icon: "journal" },
+    { id: "habits", label: "Habits", icon: "habits" },
     { id: "reset", label: "Reset", icon: "reset", special: true },
-    { id: "why", label: "Why", icon: "why" },
-    { id: "more", label: "More", icon: "more" }
+    { id: "journal", label: "Journal", icon: "journal" },
+    { id: "why", label: "Why", icon: "why" }
   ];
+  const routes = tabs.map((t) => t.id).concat(["more"]);
   P.go = (hash) => { if (location.hash !== hash) location.hash = hash; else P.route(); };
   P.route = async function route() {
     const hash = location.hash || "#/today";
     const id = (hash.replace("#/", "").split("?")[0]) || "today";
     if (id === "sos") { history.replaceState(null, "", "#/reset"); paintNav("reset"); await render("reset"); if (!document.querySelector(".flow")) P.startSOS(P.isLocked()); return; }
-    const tab = tabs.find((t) => t.id === id) ? id : "today";
+    const tab = routes.includes(id) ? id : "today";
     paintNav(tab);
     await render(tab);
   };
   async function render(tab) {
     const v = view();
+    try { P.habitCache = await P.getHabits(true); } catch (e) {}
     const fresh = h("div", { class: "screen screen-" + tab });
     try { await P.screens[tab](fresh); }
     catch (e) { console.error(e); fresh.append(h("p", { class: "q-help" }, "Something went wrong loading this screen. Close and reopen the app.")); }
@@ -39,6 +41,14 @@ window.P = window.P || {};
     }
     nav.querySelectorAll(".tab").forEach((a) => { const on = a.dataset.tab === active; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   }
+
+  P.pageHead = function pageHead(title, sub, back) {
+    return h("header", { class: "page-head" },
+      h("div", { class: "page-head-row" }, h("h1", null, title),
+        back ? h("a", { href: "#/today", class: "icon-btn", "aria-label": "Back to Today" }, P.svg(P.icons.close))
+          : h("a", { href: "#/more", class: "icon-btn", "aria-label": "Settings" }, P.svg(P.icons.more))),
+      sub ? h("p", { class: "page-sub" }, sub) : null);
+  };
 
   /* ---------- Sky (the one bold thing): reflects time of day ---------- */
   function skyFor(date) {
@@ -78,36 +88,45 @@ window.P = window.P || {};
     const streak = await P.streak();
     const sub = streak > 1 ? `${streak} days in a row. Keep the chain.` : "1% better than yesterday. That’s the whole game.";
     const q = phase === "dusk" || phase === "night" ? P.quoteFor("evening") : P.quoteFor("morning");
-
     const avg = e ? (C.areas.reduce((t, a) => t + (e.scores[a.id] || 0), 0) / C.areas.length).toFixed(1) : null;
     const virtue = m && C.virtues.find((x) => x.id === m.virtue);
-
-    const dawnNode = h("li", { class: "node" + (m ? " done" : (phase === "dawn" ? " now" : "")) },
-      h("span", { class: "dot" }),
-      h("div", { class: "node-body" },
-        h("div", { class: "node-head" }, h("h2", null, "Morning check-in"), m ? h("span", { class: "node-time" }, P.fmtTime(m.at)) : null),
-        m ? h("p", { class: "node-sum" }, `Sleep ${m.pulse.sleep || "–"}, energy ${m.pulse.energy || "–"}, mood ${m.pulse.mood || "–"}.`)
-          : h("p", { class: "node-sum" }, "Pulse, what’s in your control, what might test you, and your why."),
-        P.btn(m ? "View or edit" : "Start morning", P.startMorning, m ? "small outline" : "primary")));
-
+    const [routine, todos, habitsAll, days] = await Promise.all([P.getRoutine(), P.getTodos(), P.getHabits(), P.allDays()]);
+    const byKey = Object.fromEntries(days.map((d) => [d.key, d]));
+    byKey[key] = day;
+    const habitsToday = habitsAll.filter((x) => P.isScheduled(x, key));
+    const habitsDone = habitsToday.filter((x) => day.habits && day.habits[x.id]).length;
     const top3 = (day.morning && day.morning.top3) || [];
     const done3 = (day.morning && day.morning.top3Done) || [false, false, false];
-    const dayNode = h("li", { class: "node" + (phase === "day" ? " now" : "") + (m ? "" : " muted") },
-      h("span", { class: "dot" }),
-      h("div", { class: "node-body" },
-        h("div", { class: "node-head" }, h("h2", null, "Today’s top 3")),
-        top3.some(Boolean)
-          ? h("div", { class: "checklist" }, top3.map((t, i) => t ? P.checkRow(t, done3[i], async (val) => { const d = await P.getDay(key); d.morning.top3Done = d.morning.top3Done || [false, false, false]; d.morning.top3Done[i] = val; await P.saveDay(d); }) : null))
-          : h("p", { class: "node-sum" }, "Set in your morning check-in."),
-        virtue ? h("p", { class: "virtue-line" }, h("strong", null, virtue.name), `. ${virtue.line}`) : null));
+    const top3Set = top3.filter(Boolean).length;
+    const top3Done = top3.filter((t, i) => t && done3[i]).length;
 
-    const duskNode = h("li", { class: "node" + (e ? " done" : (phase === "dusk" || phase === "night" ? " now" : "")) },
-      h("span", { class: "dot" }),
-      h("div", { class: "node-body" },
-        h("div", { class: "node-head" }, h("h2", null, "Evening review"), e ? h("span", { class: "node-time" }, P.fmtTime(e.at)) : null),
-        e ? h("p", { class: "node-sum" }, `Day scored ${avg} on average. ${e.onePercent ? "Your 1%: " + e.onePercent : ""}`)
-          : h("p", { class: "node-sum" }, "Score six areas, review the day, set tomorrow."),
-        P.btn(e ? "View or edit" : "Start evening", P.startEvening, e ? "small outline" : (phase === "dusk" || phase === "night" ? "primary" : "outline"))));
+    const node = (cls, title, meta, ...body) => h("li", { class: "node " + cls }, h("span", { class: "dot" }),
+      h("div", { class: "node-body" }, h("div", { class: "node-head" }, h("h2", null, title), meta ? h("span", { class: "node-time" }, meta) : null), body));
+
+    const morningNode = node("n-dawn" + (m ? " done" : (phase === "dawn" ? " now" : "")), "Morning check-in", m ? P.fmtTime(m.at) : null,
+      m ? h("p", { class: "node-sum" }, `Sleep ${m.pulse.sleep || "–"}, energy ${m.pulse.energy || "–"}, mood ${m.pulse.mood || "–"}.`)
+        : h("p", { class: "node-sum" }, "Pulse, what’s in your control, what might test you, and your why."),
+      P.btn(m ? "View or edit" : "Start morning", P.startMorning, m ? "small outline" : "primary"));
+
+    const routineNode = node("n-day", P.routineFor(routine, key).name, null, P.routineNode(routine, key));
+
+    const listNode = node("n-day" + (top3Set && top3Done === top3Set ? " done" : ""), "Today’s list", top3Set ? `${top3Done} of ${top3Set} top 3` : null,
+      top3Set ? h("div", { class: "checklist top3" }, top3.map((t, i) => t ? P.checkRow(t, done3[i], async (val) => { const d = await P.getDay(key); d.morning.top3Done = d.morning.top3Done || [false, false, false]; d.morning.top3Done[i] = val; await P.saveDay(d); await P.syncTodo(t, val); }) : null))
+        : h("p", { class: "node-sum" }, "Your top 3 lands here after the morning check-in."),
+      virtue ? h("p", { class: "virtue-line" }, h("strong", null, virtue.name), `. ${virtue.line}`) : null,
+      P.todoNode(todos, key));
+
+    const habitsNode = node("n-day" + (habitsToday.length && habitsDone === habitsToday.length ? " done" : ""), "Habits", habitsToday.length ? `${habitsDone} of ${habitsToday.length}` : null,
+      habitsAll.length
+        ? (habitsToday.length ? h("div", { class: "habit-list compact" }, habitsToday.map((x) => P.habitRow(x, byKey, key, { compact: true, onChange: () => P.route() }))) : h("p", { class: "node-sum" }, "Nothing scheduled today. Rest is part of it."))
+        : h("div", null, h("p", { class: "node-sum" }, "Pick two or three small habits to build."), P.btn("Set up habits", () => P.go("#/habits"), "small outline")));
+
+    const logNode = node("n-day", "Log", (day.log || []).length ? String(day.log.length) : null, P.logNode(day));
+
+    const eveningNode = node("n-dusk" + (e ? " done" : (phase === "dusk" || phase === "night" ? " now" : "")), "Evening review", e ? P.fmtTime(e.at) : null,
+      e ? h("p", { class: "node-sum" }, `Day scored ${avg} on average. ${e.onePercent ? "Your 1%: " + e.onePercent : ""}`)
+        : h("p", { class: "node-sum" }, "Score six areas, review the day, set tomorrow."),
+      P.btn(e ? "View or edit" : "Start evening", P.startEvening, e ? "small outline" : (phase === "dusk" || phase === "night" ? "primary" : "outline")));
 
     const why = await P.kv.get("why", {});
     const nudge = await backupNudge();
@@ -115,9 +134,10 @@ window.P = window.P || {};
       sky(greeting, sub),
       h("div", { class: "today-body" },
         P.quote(q, "today-quote"),
-        h("ol", { class: "dayline", "aria-label": "Your day" }, dawnNode, dayNode, duskNode),
+        h("ol", { class: "dayline", "aria-label": "Your day" }, morningNode, routineNode, listNode, habitsNode, logNode, eveningNode),
         why.purpose ? h("section", { class: "block why-mini" }, h("h2", { class: "block-title" }, "Why you’re doing this"), h("p", null, why.purpose), h("a", { href: "#/why", class: "text-link" }, "Open your why")) : null,
-        nudge));
+        nudge),
+      h("button", { type: "button", class: "fab", onclick: P.openLog, "aria-label": "Log something" }, h("span", { class: "fab-plus", "aria-hidden": "true" }, "+")));
   };
 
   async function backupNudge() {
@@ -145,7 +165,7 @@ window.P = window.P || {};
   P.screens.journal = async function journal(v) {
     const days = await P.allDays();
     const scored = days.filter((d) => d.evening && d.evening.scores && d.evening.at);
-    v.append(h("header", { class: "page-head" }, h("h1", null, "Journal"), h("p", { class: "page-sub" }, "Your days, and where they’re heading.")));
+    v.append(P.pageHead("Journal", "Your days, and where they’re heading."));
     if (!days.length) {
       v.append(h("section", { class: "block empty" }, h("p", null, "Nothing here yet. Do your first check-in on Today and it’ll show up here."), P.btn("Go to Today", () => P.go("#/today"), "outline")));
       return;
@@ -171,6 +191,18 @@ window.P = window.P || {};
       trend.append(h("p", { class: "q-help small" }, "Big number is your 7-day average. The small one is the change from the week before."));
     }
     v.append(trend);
+    const habits = await P.getHabits();
+    if (habits.length) {
+      const hs = h("section", { class: "block" }, h("h2", { class: "block-title" }, "Habits, last 30 days"));
+      habits.forEach((x) => {
+        const st = P.habitStats(x, byKey);
+        hs.append(h("div", { class: "hstat" },
+          h("div", { class: "trend-k" }, h("span", null, x.name), h("span", { class: "trend-v" }, st.rate === null ? "–" : st.rate + "%")),
+          h("div", { class: "sum-bar" }, h("span", { style: { width: (st.rate || 0) + "%" } })),
+          h("p", { class: "q-help small" }, `${st.hit} of ${st.sched} scheduled days. ${st.streak > 1 ? `Current run: ${st.streak}.` : ""}`)));
+      });
+      v.append(hs);
+    }
     v.append(h("section", { class: "block" }, h("h2", { class: "block-title" }, "Days"),
       h("div", { class: "rows" }, days.slice(0, 120).map((d) => {
         const e = d.evening && d.evening.at ? d.evening : null, m = d.morning && d.morning.at ? d.morning : null;
@@ -193,6 +225,12 @@ window.P = window.P || {};
     return el;
   }
 
+  P.habitCache = [];
+  P.habitLines = (d) => {
+    const all = P.habitCache || [];
+    return all.filter((x) => (d.habits && d.habits[x.id]) || (!x.archived && P.isScheduled(x, d.key) && (!x.created || P.keyOf(new Date(x.created)) <= d.key)))
+      .map((x) => { const l = d.habits && d.habits[x.id]; return `${x.name}: ${l ? (C.levels.find((y) => y.id === l) || { name: l }).name.toLowerCase() : "missed"}`; });
+  };
   P.viewDay = function viewDay(d) {
     const m = d.morning || {}, e = d.evening || {};
     const virtue = C.virtues.find((x) => x.id === m.virtue);
@@ -205,7 +243,9 @@ window.P = window.P || {};
       ["Trained or moved", e.at ? (e.moved ? "Yes" : "No") : ""],
       ["Did well", e.wentWell], ["Fell short", e.fellShort], ["Better tomorrow", e.better],
       ["Triggered", e.triggered ? e.triggered + (e.triggerNote ? `. ${e.triggerNote}` : "") : ""],
-      ["My 1%", e.onePercent], ["Tomorrow’s top 3", (e.tomorrow || []).filter(Boolean).join("\n")]
+      ["My 1%", e.onePercent], ["Tomorrow’s top 3", (e.tomorrow || []).filter(Boolean).join("\n")],
+      ["Habits", P.habitLines ? P.habitLines(d).join("\n") : ""],
+      ["Log", (d.log || []).map((x) => `${P.fmtTime(x.at)}  ${[x.tags.join(", "), x.text].filter(Boolean).join(". ")}`).join("\n")]
     ].filter(([, v]) => v && String(v).trim());
     P.sheet({
       title: P.fmtDay(d.key),
@@ -217,7 +257,7 @@ window.P = window.P || {};
   /* ---------- Why ---------- */
   P.screens.why = async function whyScreen(v) {
     const why = await P.kv.get("why", {});
-    v.append(h("header", { class: "page-head" }, h("h1", null, "Why"), h("p", { class: "page-sub" }, "Who you’re becoming, and what’s at stake if you don’t.")));
+    v.append(P.pageHead("Why", "Who you’re becoming, and what’s at stake if you don’t."));
     C.why.forEach((sec) => {
       const val = why[sec.id] || "";
       const shown = h("div", { class: "why-shown" });
@@ -249,7 +289,7 @@ window.P = window.P || {};
   P.screens.more = async function more(v) {
     const S = P.settings;
     const persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted().catch(() => false) : false;
-    v.append(h("header", { class: "page-head" }, h("h1", null, "More"), h("p", { class: "page-sub" }, "Settings, backups, and sending to Claude.")));
+    v.append(P.pageHead("Settings", "Your routine, lock, backups, and sending to Claude.", true));
 
     v.append(h("section", { class: "block form" }, h("h2", { class: "block-title" }, "Send to Claude"),
       h("p", { class: "q-help" }, "Pick the days and what to include. It’s turned into a summary you can share straight to the Claude app. Nothing leaves your phone unless you send it."),
@@ -257,6 +297,10 @@ window.P = window.P || {};
 
     v.append(h("section", { class: "block form" }, h("h2", { class: "block-title" }, "You"),
       P.input({ label: "Your first name", value: S.name, onInput: (x) => P.saveSettings({ name: x.trim() }), autocomplete: "given-name" })));
+
+    v.append(h("section", { class: "block form" }, h("h2", { class: "block-title" }, "Plan"),
+      h("p", { class: "q-help" }, "Your workday and day-off routine shows on Today with what’s happening now and what’s next."),
+      h("div", { class: "row" }, P.btn("Edit routine", () => P.editRoutine(), "outline"), P.btn("Manage habits", () => P.go("#/habits"), "ghost"))));
 
     const pinBlock = h("section", { class: "block form" }, h("h2", { class: "block-title" }, "Lock"),
       h("p", { class: "q-help" }, S.pinHash ? "Your PIN is on. The Reset button on the lock screen works without it, so it’s there when you need it fast." : "Add a PIN so nobody else can read your entries if they pick up your phone."),
@@ -360,7 +404,7 @@ window.P = window.P || {};
   /* ---------- Send to Claude ---------- */
   P.openExport = async function openExport({ from, to }) {
     const today = P.todayKey();
-    const st = { from: from || P.addDays(today, -6), to: to || today, morning: true, evening: true, resets: false, why: false, note: "" };
+    const st = { from: from || P.addDays(today, -6), to: to || today, morning: true, evening: true, extras: true, resets: false, why: false, note: "" };
     const body = h("div", { class: "stack" });
     const range = P.chips({ options: ["Today", "Last 7 days", "Last 30 days"], selected: from ? [] : ["Last 7 days"], single: true,
       onChange: (x) => { const n = { Today: 0, "Last 7 days": 6, "Last 30 days": 29 }[x[0]]; if (n !== undefined) { st.from = P.addDays(today, -n); st.to = today; fromI.querySelector("input").value = st.from; toI.querySelector("input").value = st.to; } } });
@@ -369,6 +413,7 @@ window.P = window.P || {};
     body.append(range, h("div", { class: "row two" }, fromI, toI),
       P.toggle({ label: "Morning check-ins", value: st.morning, onChange: (x) => (st.morning = x) }),
       P.toggle({ label: "Evening reviews", value: st.evening, onChange: (x) => (st.evening = x) }),
+      P.toggle({ label: "Habits, to-dos and log", value: st.extras, onChange: (x) => (st.extras = x) }),
       P.toggle({ label: "Reset entries", hint: "Your triggers and debriefs. Off by default.", value: st.resets, onChange: (x) => (st.resets = x) }),
       P.toggle({ label: "My why", value: st.why, onChange: (x) => (st.why = x) }),
       P.area({ label: "A note to Claude (optional)", value: st.note, onInput: (x) => (st.note = x), rows: 2, placeholder: "Help me look at this week and plan tomorrow." }));
@@ -401,9 +446,13 @@ window.P = window.P || {};
       });
     }
     const days = (await P.allDays()).filter((d) => d.key >= a && d.key <= b).reverse();
+    P.habitCache = await P.getHabits(true);
+    const todos = st.extras ? await P.getTodos() : [];
     days.forEach((d) => {
       const m = d.morning && d.morning.at ? d.morning : null, e = d.evening && d.evening.at ? d.evening : null;
-      if (!(st.morning && m) && !(st.evening && e)) return;
+      const extra = st.extras ? { habits: P.habitLines(d), log: d.log || [], done: todos.filter((x) => x.done && x.doneAt && P.keyOf(new Date(x.doneAt)) === d.key) } : null;
+      const hasExtra = extra && ((d.habits && Object.keys(d.habits).length) || extra.log.length || extra.done.length);
+      if (!(st.morning && m) && !(st.evening && e) && !hasExtra) return;
       L.push("", `## ${P.fmtDay(d.key)}`);
       if (st.morning && m) {
         const virtue = C.virtues.find((x) => x.id === m.virtue);
@@ -428,7 +477,17 @@ window.P = window.P || {};
         if (e.onePercent) L.push(`- My 1%: ${e.onePercent}`);
         if (e.tomorrow && e.tomorrow.some(Boolean)) L.push(`- Tomorrow's top 3: ${e.tomorrow.filter(Boolean).join("; ")}`);
       }
+      if (hasExtra) {
+        L.push("**Through the day**");
+        if (extra.habits.length) L.push(`- Habits: ${extra.habits.join("; ")}`);
+        if (extra.done.length) L.push(`- To-dos done: ${extra.done.map((x) => x.title).join("; ")}`);
+        extra.log.forEach((x) => L.push(`- Log ${P.fmtTime(x.at)}: ${[x.tags.join(", "), x.text].filter(Boolean).join(". ")}`));
+      }
     });
+    if (st.extras) {
+      const open = todos.filter((x) => !x.done);
+      if (open.length) { L.push("", "## Still on my list"); open.forEach((x) => L.push(`- ${x.title} (${P.dueLabel(x.due).replace(/^(Today|Tomorrow|Someday|Yesterday)$/, (w) => w.toLowerCase())})`)); }
+    }
     if (st.resets) {
       const rs = (await P.allResets()).filter((r) => { const k = P.keyOf(new Date(r.createdAt)); return k >= a && k <= b; }).reverse();
       if (rs.length) {
@@ -530,7 +589,7 @@ window.P = window.P || {};
   }
 
   /* ---------- Boot ---------- */
-  P.VERSION = "1.0.0";
+  P.VERSION = "1.1.0";
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); P.installPrompt = e; });
   window.addEventListener("hashchange", () => P.route());
   async function boot() {

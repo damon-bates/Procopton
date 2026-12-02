@@ -132,6 +132,38 @@ P.content = {
     box: { name: "Box breathing", short: "Box", phases: [["in", "Breathe in", 4], ["hold", "Hold", 4], ["out", "Breathe out", 4], ["hold2", "Hold", 4]], target: 6 }
   },
 
+
+  /* V2: habits, routine and quick log */
+  habitIdeas: [
+    { name: "Train", identity: "I am a man who trains no matter what", days: [1, 3, 5], when: "evening",
+      levels: { min: "10 minutes of movement", normal: "Do the planned session", full: "Session plus mobility work" } },
+    { name: "Morning walk", identity: "I am a man who owns his mornings", days: [0, 1, 2, 3, 4, 5, 6], when: "morning",
+      levels: { min: "Two minutes outside in daylight", normal: "10-minute walk", full: "20-minute walk, phone away" } },
+    { name: "Hit protein", identity: "I am a man who fuels his body properly", days: [0, 1, 2, 3, 4, 5, 6], when: "any",
+      levels: { min: "Protein at every meal", normal: "Hit my protein target", full: "Protein and calories both on target" } },
+    { name: "Read", identity: "I am a man who keeps learning", days: [0, 1, 2, 3, 4, 5, 6], when: "evening",
+      levels: { min: "One page", normal: "10 pages", full: "20 pages and note one takeaway" } },
+    { name: "Build my business", identity: "I am a man who builds something of his own", days: [0, 2, 4, 6], when: "any",
+      levels: { min: "Five minutes on it", normal: "30 minutes of focused work", full: "A 90-minute deep work block" } },
+    { name: "Lights out on time", identity: "I am a man who protects his sleep", days: [0, 1, 2, 3, 4, 5, 6], when: "evening",
+      levels: { min: "In bed by 9:30", normal: "Lights out by 9", full: "Phone out of the room, lights out by 9" } },
+    { name: "Breathwork", identity: "I am a man who stays steady", days: [0, 1, 2, 3, 4, 5, 6], when: "morning",
+      levels: { min: "Three physiological sighs", normal: "Five minutes of slow breathing", full: "10 minutes, then sit in silence" } },
+    { name: "Reach out to someone", identity: "I am a man who shows up for people", days: [0, 1, 2, 3, 4, 5, 6], when: "any",
+      levels: { min: "Send one message", normal: "Have a real conversation", full: "See someone in person" } }
+  ],
+  levels: [{ id: "min", name: "Min" }, { id: "normal", name: "Normal" }, { id: "full", name: "Full" }],
+  whens: [{ id: "morning", name: "Morning" }, { id: "any", name: "Any time" }, { id: "evening", name: "Evening" }],
+  weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+
+  routine: {
+    workDays: [1, 2, 3, 4, 5],
+    work: [["05:00", "Wake, walk, coffee"], ["05:30", "Morning check-in"], ["06:30", "Leave for work"], ["07:30", "Work"], ["17:00", "Home"], ["17:30", "Train or move"], ["19:00", "Dinner"], ["20:00", "Evening review"], ["21:00", "Lights out"]],
+    off: [["06:00", "Wake, walk, coffee"], ["06:30", "Morning check-in"], ["08:00", "Train or move"], ["10:00", "Build something of my own"], ["13:00", "Free time"], ["18:00", "Dinner"], ["20:00", "Evening review"], ["21:00", "Lights out"]]
+  },
+
+  logTags: ["Win", "Trained", "Ate well", "Struggled", "Grateful", "Note"],
+
   why: [
     { id: "purpose", title: "My why", prompt: "Why does becoming this man matter to you? Who is it for?", list: false },
     { id: "identity", title: "The man I’m becoming", prompt: "One line each. Start with “I am a man who…”", list: true },
