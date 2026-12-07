@@ -31,11 +31,17 @@ window.P = window.P || {};
     const v = view();
     if (P.onLeaveScreen) { const leave = P.onLeaveScreen; P.onLeaveScreen = null; leave(); }
     try { P.habitCache = await P.getHabits(true); } catch (e) {}
-    const fresh = h("div", { class: "screen screen-" + tab });
+    /* Only fade in when you change tabs. Ticking something redraws the same screen, and that shouldn't flash or lose your place. */
+    const same = document.body.dataset.tab === tab;
+    const fresh = h("div", { class: "screen screen-" + tab + (same ? "" : " enter") });
     try { await P.screens[tab](fresh); }
     catch (e) { console.error(e); fresh.append(h("p", { class: "q-help" }, "Something went wrong loading this screen. Close and reopen the app.")); }
+    const scrollers = ".panes, .pane, .page";
+    const kept = same ? [...v.querySelectorAll(scrollers)].map((x) => [x.scrollLeft, x.scrollTop]) : [];
     v.replaceChildren(fresh);
-    if (document.body.dataset.tab !== tab) window.scrollTo(0, 0);
+    fresh.querySelectorAll(scrollers).forEach((x, i) => { if (!kept[i]) return; x.scrollLeft = kept[i][0]; x.scrollTop = kept[i][1]; });
+    fresh.querySelectorAll(".panes").forEach((x) => x.dispatchEvent(new Event("scroll")));
+    if (!same) window.scrollTo(0, 0);
     document.body.dataset.tab = tab;
   }
   function paintNav(active) {
@@ -69,9 +75,8 @@ window.P = window.P || {};
     const hr = now.getHours() + now.getMinutes() / 60;
     /* Sun travels an arc from 5am to 8pm; outside that, the moon sits high. */
     const t = Math.min(1, Math.max(0, (hr - 5) / 15));
-    /* A low arc along the horizon, kept clear of the greeting above it. */
-    const x = 8 + t * 84, y = 97 - Math.sin(t * Math.PI) * 26;
-    const body = phase === "night" ? h("span", { class: "moon", style: { left: "80%", top: "70%" } }) : h("span", { class: "sun", style: { left: x + "%", top: y + "%" } });
+    /* app.css turns these into a position: low along the horizon when folded, a higher arc on the right when opened out. */
+    const body = phase === "night" ? h("span", { class: "moon" }) : h("span", { class: "sun", style: `--sx:${t.toFixed(3)};--sy:${Math.sin(t * Math.PI).toFixed(3)}` });
     return h("header", { class: "sky sky-" + phase },
       h("div", { class: "sky-glow" }), body, h("div", { class: "horizon" }),
       h("div", { class: "sky-top" },
@@ -82,11 +87,35 @@ window.P = window.P || {};
   P.skyPhase = () => skyFor(new Date());
 
   /* ---------- Today ---------- */
+  /* Folded, Today's panes are pages you swipe between, with this bar on top. Opened out, they sit side by side and the bar goes.
+     The switch is all in app.css, so opening the phone never redraws the screen or loses what you're typing. */
+  function pagerBar(panes, habitCount) {
+    const todoCount = () => panes.querySelectorAll(".page-list .check:not(.on)").length || "";
+    const pages = [["Day", () => ""], ["Habits", () => habitCount], ["To-dos", todoCount]];
+    const btns = pages.map(([name], i) => h("button", { type: "button", class: "pager-b", onclick: () => panes.scrollTo({ left: i * panes.clientWidth, behavior: "smooth" }) }, name, h("span", { class: "pager-n" })));
+    const paint = () => {
+      const at = panes.clientWidth ? Math.round(panes.scrollLeft / panes.clientWidth) : 0;
+      btns.forEach((b, i) => { b.classList.toggle("on", i === at); b.setAttribute("aria-pressed", i === at ? "true" : "false"); b.lastChild.textContent = pages[i][1](); });
+    };
+    panes.addEventListener("scroll", paint, { passive: true });
+    panes.addEventListener("click", () => setTimeout(paint, 0));
+    paint();
+    return h("div", { class: "pager" }, h("div", { class: "pager-tabs", role: "group", "aria-label": "Today" }, btns),
+      h("button", { type: "button", class: "pager-log", onclick: P.openLog, "aria-label": "Log something" }, h("span", { "aria-hidden": "true" }, "+")));
+  }
+
+  /* A page head with two sides under it. Folded, the sides simply stack in order. */
+  P.sides = (v, head, left, right) => {
+    v.classList.add("sides");
+    v.append(head, h("div", { class: "panes" }, h("div", { class: "pane" }, left), h("div", { class: "pane" }, right)));
+  };
+
   P.screens.today = async function today(v) {
     const key = P.todayKey();
     const day = await P.getDay(key);
     const name = P.settings.name ? `, ${P.settings.name}` : "";
     const phase = skyFor(new Date());
+    const late = phase === "dusk" || phase === "night";
     const greeting = { dawn: `Morning${name}.`, day: `Keep going${name}.`, dusk: `Evening${name}.`, night: `Rest up${name}.` }[phase];
     const m = day.morning && day.morning.at ? day.morning : null;
     const e = day.evening && day.evening.at ? day.evening : null;
@@ -110,14 +139,14 @@ window.P = window.P || {};
 
     const morningNode = node("n-dawn" + (m ? " done" : (phase === "dawn" ? " now" : "")), "Morning check-in", m ? P.fmtTime(m.at) : null,
       m ? h("p", { class: "node-sum" }, `Sleep ${m.pulse.sleep || "–"}, energy ${m.pulse.energy || "–"}, mood ${m.pulse.mood || "–"}.`)
-        : h("p", { class: "node-sum" }, "Pulse, what’s in your control, what might test you, and your why."),
-      P.btn(m ? "View or edit" : "Start morning", P.startMorning, m ? "small outline" : "primary"));
+        : h("p", { class: "node-sum" }, late ? "Not done today. You can still fill it in." : "Pulse, what’s in your control, what might test you, and your why."),
+      P.btn(m ? "View or edit" : "Start morning", P.startMorning, m || late ? "small outline" : "primary"));
 
     const routineNode = node("n-day", P.routineFor(routine, key).name, null, P.routineNode(routine, key));
 
     const listNode = node("n-day" + (top3Set && top3Done === top3Set ? " done" : ""), "Today’s list", top3Set ? `${top3Done} of ${top3Set} top 3` : null,
       top3Set ? h("div", { class: "checklist top3" }, top3.map((t, i) => t ? P.checkRow(t, done3[i], async (val) => { const d = await P.getDay(key); d.morning.top3Done = d.morning.top3Done || [false, false, false]; d.morning.top3Done[i] = val; await P.saveDay(d); await P.syncTodo(t, val); }) : null))
-        : h("p", { class: "node-sum" }, "Your top 3 lands here after the morning check-in."),
+        : (late ? null : h("p", { class: "node-sum" }, "Your top 3 lands here after the morning check-in.")),
       virtue ? h("p", { class: "virtue-line" }, h("strong", null, virtue.name), `. ${virtue.line}`) : null,
       P.todoNode(todos, key));
 
@@ -134,18 +163,19 @@ window.P = window.P || {};
     const eveningNode = node("n-dusk" + (e ? " done" : (phase === "dusk" || phase === "night" ? " now" : "")), "Evening review", e ? P.fmtTime(e.at) : null,
       e ? h("p", { class: "node-sum" }, `Day scored ${avg} on average. ${e.onePercent ? "Your 1%: " + e.onePercent : ""}`)
         : h("p", { class: "node-sum" }, "Score six areas, review the day, set tomorrow."),
-      P.btn(e ? "View or edit" : "Start evening", P.startEvening, e ? "small outline" : (phase === "dusk" || phase === "night" ? "primary" : "outline")));
+      P.btn(e ? "View or edit" : "Start evening", P.startEvening, e ? "small outline" : (late ? "primary" : "small outline")));
 
     const why = await P.kv.get("why", {});
     const nudge = await backupNudge();
-    v.append(
-      sky(greeting, sub),
-      h("div", { class: "today-body" },
-        P.quote(q, "today-quote"),
-        h("ol", { class: "dayline", "aria-label": "Your day" }, morningNode, voiceNode, routineNode, listNode, habitsNode, logNode, eveningNode),
-        why.purpose ? h("section", { class: "block why-mini" }, h("h2", { class: "block-title" }, "Why you’re doing this"), h("p", null, why.purpose), h("a", { href: "#/why", class: "text-link" }, "Open your why")) : null,
-        nudge),
-      h("button", { type: "button", class: "fab", onclick: P.openLog, "aria-label": "Log something" }, h("span", { class: "fab-plus", "aria-hidden": "true" }, "+")));
+    const whyMini = why.purpose ? h("section", { class: "block why-mini" }, h("h2", { class: "block-title" }, "Why you’re doing this"), h("p", null, why.purpose), h("a", { href: "#/why", class: "text-link" }, "Open your why")) : null;
+    /* The check-in that matters now leads. The other one waits at the end. */
+    const line = h("ol", { class: "dayline" + (late ? " late" : ""), "aria-label": "Your day" }, late ? eveningNode : morningNode, routineNode, voiceNode, logNode, late ? morningNode : eveningNode);
+    const panes = h("div", { class: "panes" },
+      h("div", { class: "pane pane-day" }, line, P.quote(q, "today-quote"), whyMini, nudge),
+      h("div", { class: "pane pane-do" },
+        h("ol", { class: "page page-habits", "aria-label": "Habits today" }, habitsNode),
+        h("ol", { class: "page page-list", "aria-label": "To do today" }, listNode)));
+    v.append(sky(greeting, sub), pagerBar(panes, habitsToday.length ? `${habitsDone}/${habitsToday.length}` : ""), panes);
   };
 
   async function backupNudge() {
@@ -173,9 +203,9 @@ window.P = window.P || {};
   P.screens.journal = async function journal(v) {
     const days = await P.allDays();
     const scored = days.filter((d) => d.evening && d.evening.scores && d.evening.at);
-    v.append(P.pageHead("Journal", "Your days, and where they’re heading."));
+    const head = P.pageHead("Journal", "Your days, and where they’re heading.");
     if (!days.length) {
-      v.append(h("section", { class: "block empty" }, h("p", null, "Nothing here yet. Do your first check-in on Today and it’ll show up here."), P.btn("Go to Today", () => P.go("#/today"), "outline")));
+      v.append(head, h("section", { class: "block empty" }, h("p", null, "Nothing here yet. Do your first check-in on Today and it’ll show up here."), P.btn("Go to Today", () => P.go("#/today"), "outline")));
       return;
     }
     /* Trends: last 30 days per area */
@@ -198,8 +228,8 @@ window.P = window.P || {};
       });
       trend.append(h("p", { class: "q-help small" }, "Big number is your 7-day average. The small one is the change from the week before."));
     }
-    v.append(trend);
     const habits = await P.getHabits();
+    let habitBlock = null;
     if (habits.length) {
       const hs = h("section", { class: "block" }, h("h2", { class: "block-title" }, "Habits, last 30 days"));
       habits.forEach((x) => {
@@ -207,12 +237,12 @@ window.P = window.P || {};
         hs.append(h("div", { class: "hstat" },
           h("div", { class: "trend-k" }, h("span", null, x.name), h("span", { class: "trend-v" }, st.rate === null ? "–" : st.rate + "%")),
           h("div", { class: "sum-bar" }, h("span", { style: { width: (st.rate || 0) + "%" } })),
-          h("p", { class: "q-help small" }, `${st.hit} of ${st.sched} scheduled days. ${st.streak > 1 ? `Current run: ${st.streak}.` : ""}`)));
+          h("p", { class: "q-help small" }, `${st.hit} of ${st.sched} scheduled days. ${st.streak > 1 ? `Current streak: ${st.streak}. ` : ""}${st.best > 1 ? `Best: ${st.best}.` : ""}`)));
       });
-      v.append(hs);
+      habitBlock = hs;
     }
-    v.append(h("section", { class: "block" }, h("h2", { class: "block-title" }, "Inner voice"), h("p", { class: "q-help" }, "What it says, when it hits, and how you’re talking to yourself over time."), h("a", { href: "#/voice", class: "text-link" }, "See the patterns")));
-    v.append(h("section", { class: "block" }, h("h2", { class: "block-title" }, "Days"),
+    const voiceBlock = h("section", { class: "block" }, h("h2", { class: "block-title" }, "Inner voice"), h("p", { class: "q-help" }, "What it says, when it hits, and how you’re talking to yourself over time."), h("a", { href: "#/voice", class: "text-link" }, "See the patterns"));
+    const daysBlock = h("section", { class: "block" }, h("h2", { class: "block-title" }, "Days"),
       h("div", { class: "rows" }, days.slice(0, 120).map((d) => {
         const e = d.evening && d.evening.at ? d.evening : null, m = d.morning && d.morning.at ? d.morning : null;
         const avg = e ? (C.areas.reduce((t, a) => t + (e.scores[a.id] || 0), 0) / C.areas.length).toFixed(1) : null;
@@ -220,7 +250,10 @@ window.P = window.P || {};
         return h("button", { type: "button", class: "list-row", onclick: () => P.viewDay(d) },
           h("span", { class: "list-main" }, h("span", { class: "list-title" }, P.fmtDay(d.key)), h("span", { class: "list-meta" }, meta + (e && e.onePercent ? `. 1%: ${e.onePercent}` : ""))),
           avg ? h("span", { class: "list-score" }, avg) : null);
-      }))));
+      })));
+    /* Trends fill the left side once there are some. Until then, habits keep it company. */
+    if (scored.length < 2) P.sides(v, head, [trend, habitBlock, voiceBlock], [daysBlock]);
+    else P.sides(v, head, [trend], [habitBlock, voiceBlock, daysBlock]);
   };
 
   function spark(vals) {
@@ -270,9 +303,10 @@ window.P = window.P || {};
   /* ---------- Why ---------- */
   P.screens.why = async function whyScreen(v) {
     const why = await P.kv.get("why", {});
-    v.append(P.pageHead("Why", "Who you’re becoming, and what’s at stake if you don’t."));
+    const left = [], right = [];
     for (const sec of C.why) {
-      if (sec.id === "anti" && P.soulBlock) v.append(await P.soulBlock());
+      const side = ["purpose", "identity", "goals"].includes(sec.id) ? left : right;
+      if (sec.id === "anti" && P.soulBlock) right.push(await P.soulBlock());
       const val = why[sec.id] || "";
       const shown = h("div", { class: "why-shown" });
       const paint = (text) => {
@@ -295,8 +329,9 @@ window.P = window.P || {};
         ed.querySelector("textarea").focus();
       }
       block.append(h("div", { class: "block-head" }, h("h2", { class: "block-title" }, sec.title), editBtn), shown);
-      v.append(block);
+      side.push(block);
     }
+    P.sides(v, P.pageHead("Why", "Who you’re becoming, and what’s at stake if you don’t."), left, right);
   };
 
   /* ---------- More / settings ---------- */
@@ -609,7 +644,7 @@ window.P = window.P || {};
   }
 
   /* ---------- Boot ---------- */
-  P.VERSION = "1.3.1";
+  P.VERSION = "1.4.0";
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); P.installPrompt = e; });
   window.addEventListener("hashchange", () => P.route());
   async function boot() {
@@ -630,9 +665,25 @@ window.P = window.P || {};
     else if (wantsCatch) openCatch();
     if (P.memoryOnly) setTimeout(() => P.toast("Preview mode: nothing you enter here is saved."), 900);
     document.documentElement.classList.add("ready");
+    if (P.settings.onboarded && P.settings.seenVersion !== P.VERSION) { P.toast(`Updated to v${P.VERSION}`); await P.saveSettings({ seenVersion: P.VERSION }); }
+  }
+  /* ---------- Updates ---------- */
+  /* The service worker downloads a new version in the background. When it takes over, say so, and let the tap do the reload so nothing half-typed is lost. */
+  function updateReady() {
+    if (document.querySelector(".update")) return;
+    const bar = h("div", { class: "update", role: "status" }, h("span", null, "A new version is ready."),
+      P.btn("Later", () => bar.remove(), "small ghost"), P.btn("Update", () => location.reload(), "small primary"));
+    document.body.append(bar);
   }
   if ("serviceWorker" in navigator && location.protocol === "https:") {
-    window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+    let firstInstall = !navigator.serviceWorker.controller, reg = null, checked = Date.now();
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (firstInstall) firstInstall = false; else updateReady(); });
+    window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").then((r) => (reg = r)).catch(() => {}));
+    /* Android keeps the app alive in the background for days, so also check when it comes back to the front. */
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible" || !reg || Date.now() - checked < 10 * 60000) return;
+      checked = Date.now(); reg.update().catch(() => {});
+    });
   }
   boot();
 })();

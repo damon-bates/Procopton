@@ -30,10 +30,17 @@ window.P = window.P || {};
       if (!P.isScheduled(habit, k)) continue;
       if (done(k)) streak++; else break;
     }
-    /* The last scheduled day before today, and whether it was missed. */
-    let lastKey = null; k = P.addDays(today, -1);
-    for (let i = 0; i < 14 && k >= created; i++, k = P.addDays(k, -1)) if (P.isScheduled(habit, k)) { lastKey = k; break; }
-    const missedLast = !!(lastKey && !done(lastKey));
+    /* Best streak so far, by the same rules. Today only counts if done, so an open day never breaks a run. */
+    let best = 0, run = 0; k = Object.keys(byKey).filter((x) => x >= created && done(x)).sort()[0];
+    for (; k && k <= today; k = P.addDays(k, 1)) {
+      if (!P.isScheduled(habit, k)) continue;
+      if (done(k)) best = Math.max(best, ++run); else if (k !== today) run = 0;
+    }
+    /* Scheduled days missed in a row before today, and calendar days since it was last done (null if never). */
+    let missed = 0; k = P.addDays(today, -1);
+    for (let i = 0; i < 730 && k >= created && !done(k); i++, k = P.addDays(k, -1)) if (P.isScheduled(habit, k)) missed++;
+    const lastDone = Object.keys(byKey).filter((x) => x < today && done(x)).sort().pop();
+    const daysSince = lastDone ? Math.round((P.dateOf(today) - P.dateOf(lastDone)) / 864e5) : null;
     /* Rate over the last 30 days (only days since it was created and scheduled). */
     let sched = 0, hit = 0; k = today;
     for (let i = 0; i < 30 && k >= created; i++, k = P.addDays(k, -1)) {
@@ -41,7 +48,7 @@ window.P = window.P || {};
       if (k === today && !done(k)) continue;
       sched++; if (done(k)) hit++;
     }
-    return { streak, missedLast, rate: sched ? Math.round((hit / sched) * 100) : null, sched, hit };
+    return { streak, best, missed, daysSince, rate: sched ? Math.round((hit / sched) * 100) : null, sched, hit };
   };
 
   /* ---------- Components ---------- */
@@ -74,17 +81,47 @@ window.P = window.P || {};
     return h("div", { class: "strip", "aria-hidden": "true" }, cells);
   }
 
+  /* One miss gets the warning. After that it's too late for "don't miss twice", so give the honest count and the smallest way back in. */
+  function statusText(habit, st, level) {
+    if (level) return "Done";
+    if (st.missed >= 2) {
+      const min = ((habit.levels && habit.levels.min) || "").trim().replace(/[.\s]+$/, "");
+      return (st.daysSince === null ? "Not started yet." : `${st.daysSince} days since you last did this.`) + (min ? ` Start small: ${min}.` : " The minimum counts.");
+    }
+    if (st.missed === 1) return "Missed last time. Don’t miss twice.";
+    return st.streak ? `Make it ${st.streak + 1} today.` : "";
+  }
+
+  /* Daily habits count days. Habits on set days count scheduled days in a row, so rest days don't break the streak. */
+  function streakText(habit, n) {
+    if (!n) return "";
+    return !habit.days || !habit.days.length || habit.days.length === 7 ? `${n}-day streak` : `Streak of ${n}`;
+  }
+
   P.habitRow = function habitRow(habit, byKey, key, opts) {
     const o = opts || {};
     const day = byKey[key] || {};
     const level = day.habits && day.habits[habit.id];
-    const st = P.habitStats(habit, byKey);
     const levelText = h("p", { class: "habit-level-text" }, level ? habit.levels[level] : (habit.cue ? `After I ${habit.cue.replace(/^after i\s*/i, "")}` : habit.levels.normal));
-    const status = h("p", { class: "habit-status" + (st.missedLast && !level ? " warn" : "") },
-      level ? (st.streak > 1 ? `${st.streak} in a row` : "Done") : (st.missedLast ? "Missed last time. Don’t miss twice." : (st.streak > 1 ? `${st.streak} in a row. Keep it going.` : "")));
+    const status = h("p", { class: "habit-status" });
+    const streak = h("span", { class: "habit-streak" }), best = h("span", { class: "habit-best" });
+    const paintStatus = (lvl) => {
+      const st = P.habitStats(habit, { ...byKey, [key]: { ...byKey[key], habits: { ...(byKey[key] && byKey[key].habits), [habit.id]: lvl } } });
+      status.textContent = statusText(habit, st, lvl);
+      status.classList.toggle("warn", !lvl && st.missed > 0);
+      status.hidden = !status.textContent;
+      streak.textContent = streakText(habit, st.streak);
+      streak.classList.toggle("on", !!lvl);
+      streak.hidden = !streak.textContent;
+      /* A best of 1 isn't worth showing. After a break, the best stays up as the number to beat. */
+      best.textContent = st.best < 2 ? "" : (st.streak === st.best ? "Best yet" : `Best ${st.best}`);
+      best.hidden = !best.textContent;
+    };
+    paintStatus(level);
     const picker = P.levelPicker({ value: level, levels: habit.levels, compact: o.compact, onChange: async (v) => {
       await P.setHabitLevel(key, habit.id, v);
       levelText.textContent = v ? habit.levels[v] : habit.levels.normal;
+      paintStatus(v);
       if (o.onChange) o.onChange(v); else P.route();
     } });
     return h("div", { class: "habit" + (level ? " done" : "") + (o.compact ? " compact" : "") },
@@ -92,10 +129,10 @@ window.P = window.P || {};
         h("div", { class: "habit-text" },
           h("button", { type: "button", class: "habit-name", onclick: () => P.editHabit(habit) }, habit.name),
           o.compact ? null : (habit.identity ? h("p", { class: "habit-identity" }, `Votes for: ${habit.identity}`) : null)),
-        o.compact ? null : strip(habit, byKey)),
+        h("div", { class: "habit-side" }, o.compact ? null : strip(habit, byKey), h("div", { class: "habit-runs" }, streak, best))),
       picker,
       o.compact ? null : levelText,
-      status.textContent ? status : null);
+      status);
   };
 
   /* ---------- Screen ---------- */
@@ -105,31 +142,35 @@ window.P = window.P || {};
     const days = await P.allDays();
     const byKey = Object.fromEntries(days.map((d) => [d.key, d]));
     const key = P.todayKey();
-    v.append(P.pageHead("Habits", "Every rep is a vote for the man you’re becoming. Any level counts."));
-
-    if (!habits.length) { v.append(starter()); return; }
+    const head = h("div", { class: "sides-head" }, P.pageHead("Habits", "Every rep is a vote for the man you’re becoming. Any level counts."));
+    if (!habits.length) { v.append(head, starter()); return; }
 
     const today = habits.filter((x) => P.isScheduled(x, key));
     const later = habits.filter((x) => !P.isScheduled(x, key));
     const doneCount = today.filter((x) => byKey[key] && byKey[key].habits && byKey[key].habits[x.id]).length;
-    v.append(h("section", { class: "block habits-sum" },
+    head.append(h("section", { class: "block habits-sum" },
       h("div", { class: "sum-n" }, h("span", { class: "big" }, String(doneCount)), h("span", null, ` of ${today.length} today`)),
       h("div", { class: "sum-bar" }, h("span", { style: { width: today.length ? (doneCount / today.length) * 100 + "%" : "0%" } }))));
 
+    /* Opened out, the first half of the day goes on the left and the rest on the right. */
+    const left = [], right = [];
+    let placed = 0;
     C.whens.forEach((w) => {
       const list = today.filter((x) => (x.when || "any") === w.id);
       if (!list.length) return;
-      v.append(h("section", { class: "block" }, h("h2", { class: "block-title" }, w.name), h("div", { class: "habit-list" }, list.map((x) => P.habitRow(x, byKey, key)))));
+      (placed * 2 < today.length && !right.length ? left : right).push(h("section", { class: "block" }, h("h2", { class: "block-title" }, w.name), h("div", { class: "habit-list" }, list.map((x) => P.habitRow(x, byKey, key)))));
+      placed += list.length;
     });
-    if (later.length) v.append(h("section", { class: "block" }, h("h2", { class: "block-title" }, "Not scheduled today"),
+    if (later.length) right.push(h("section", { class: "block" }, h("h2", { class: "block-title" }, "Not scheduled today"),
       h("div", { class: "rows" }, later.map((x) => h("button", { type: "button", class: "list-row", onclick: () => P.editHabit(x) },
         h("span", { class: "list-main" }, h("span", { class: "list-title" }, x.name), h("span", { class: "list-meta" }, daysLabel(x.days))))))));
-    v.append(h("section", { class: "block form" },
+    right.push(h("section", { class: "block form" },
       P.btn("Add a habit", () => P.editHabit(null), "outline wide"),
       habits.length >= 5 ? h("p", { class: "q-help small" }, "That’s plenty. Nail these before adding more.") : null));
-    if (archived.length) v.append(h("section", { class: "block" }, h("h2", { class: "block-title" }, "Archived"),
+    if (archived.length) right.push(h("section", { class: "block" }, h("h2", { class: "block-title" }, "Archived"),
       h("div", { class: "rows" }, archived.map((x) => h("div", { class: "list-row static" }, h("span", { class: "list-main" }, h("span", { class: "list-title muted" }, x.name)),
         P.btn("Restore", async () => { const all = await P.getHabits(true); const t = all.find((y) => y.id === x.id); if (t) t.archived = false; await P.saveHabits(all); P.route(); }, "small ghost"))))));
+    P.sides(v, head, left, right);
   };
 
   function daysLabel(days) {

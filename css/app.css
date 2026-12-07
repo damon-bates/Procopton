@@ -53,7 +53,7 @@ p { margin: 0; }
 
 /* ---------- Layout ---------- */
 #view { min-height: 60vh; }
-.screen { animation: fade .25s ease both; }
+.screen.enter { animation: fade .25s ease both; }
 .screen > :not(.sky) { max-width: 640px; margin-left: auto; margin-right: auto; }
 .page-head { padding: calc(var(--safe-t) + 34px) 22px 8px; }
 .page-head h1 { font-size: 34px; font-stretch: var(--wide); letter-spacing: -0.02em; line-height: 1.05; }
@@ -98,8 +98,8 @@ p { margin: 0; }
 
 /* ---------- Sky ---------- */
 .sky {
-  position: relative; overflow: hidden; min-height: 330px; display: flex; flex-direction: column;
-  padding: calc(var(--safe-t) + 12px) 22px 24px; isolation: isolate;
+  position: relative; overflow: hidden; min-height: calc(var(--safe-t) + 168px); display: flex; flex-direction: column; flex: none;
+  padding: calc(var(--safe-t) + 8px) 22px 44px; isolation: isolate;
 }
 .sky-dawn  { background: linear-gradient(180deg, #1e2a52 0%, #3b3a6a 40%, #8a587d 68%, #e28f6c 88%, #f5c58e 100%); }
 .sky-day   { background: linear-gradient(180deg, #0c2a47 0%, #174a72 45%, #3d86b0 76%, #9bd0e3 100%); }
@@ -116,24 +116,24 @@ p { margin: 0; }
 .sky-day .sky-glow { background: radial-gradient(60% 60% at 50% 100%, rgba(210, 240, 255, .25), transparent 70%); }
 .sky-night .sky-glow { background: radial-gradient(60% 60% at 50% 100%, rgba(120, 150, 255, .12), transparent 70%); }
 .sun, .moon { position: absolute; width: 26px; height: 26px; border-radius: 50%; transform: translate(-50%, -50%); z-index: -1; }
-.sun { background: radial-gradient(circle, #fff7e6 0 40%, #ffd79a 60%, rgba(255, 200, 140, 0) 72%); box-shadow: 0 0 40px 18px rgba(255, 205, 140, .35); width: 34px; height: 34px; }
+.sun { left: calc(8% + var(--sx) * 84%); top: calc(100% - 12px - var(--sy) * 10px); background: radial-gradient(circle, #fff7e6 0 40%, #ffd79a 60%, rgba(255, 200, 140, 0) 72%); box-shadow: 0 0 40px 18px rgba(255, 205, 140, .35); width: 34px; height: 34px; }
 .sky-day .sun { background: radial-gradient(circle, #fff 0 45%, #fff6dc 60%, rgba(255,255,255,0) 72%); box-shadow: 0 0 46px 22px rgba(255, 250, 220, .32); }
-.moon { background: radial-gradient(circle at 35% 40%, #f4f1e6 0 55%, #cfd6e6 100%); box-shadow: 0 0 30px 6px rgba(200, 215, 255, .18); width: 22px; height: 22px; }
+.moon { left: 66%; top: calc(var(--safe-t) + 30px); background: radial-gradient(circle at 35% 40%, #f4f1e6 0 55%, #cfd6e6 100%); box-shadow: 0 0 30px 6px rgba(200, 215, 255, .18); width: 22px; height: 22px; }
 .horizon { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 236, 205, .95) 30%, rgba(255, 236, 205, .95) 70%, transparent); box-shadow: 0 0 12px rgba(255, 220, 170, .6); }
 .sky-night .horizon { background: linear-gradient(90deg, transparent, rgba(170, 190, 255, .5), transparent); box-shadow: none; }
 .sky-top { display: flex; align-items: center; justify-content: space-between; max-width: 640px; width: 100%; margin: 0 auto; }
 .sky-date { font-size: 14px; color: rgba(255,255,255,.82); font-stretch: 112%; font-weight: 520; }
 .icon-btn.on-sky { color: rgba(255,255,255,.85); margin-right: -10px; }
-.sky-text { margin: 0 auto; max-width: 640px; width: 100%; padding-top: 22px; }
-.greet { font-size: clamp(34px, 10vw, 52px); font-stretch: var(--wide); font-weight: 660; letter-spacing: -0.025em; line-height: 1; color: #fff; text-shadow: 0 2px 24px rgba(10, 10, 30, .25); }
-.sky-sub { margin-top: 10px; color: rgba(255,255,255,.86); font-size: 15.5px; }
+.sky-text { margin: 0 auto; max-width: 640px; width: 100%; padding-top: 2px; }
+.greet { font-size: clamp(25px, 7.6vw, 38px); font-stretch: var(--wide); font-weight: 660; letter-spacing: -0.025em; line-height: 1; color: #fff; text-shadow: 0 2px 24px rgba(10, 10, 30, .25); }
+.sky-sub { margin-top: 8px; color: rgba(255,255,255,.86); font-size: clamp(14px, 3.9vw, 15.5px); }
 
 /* ---------- Today ---------- */
-.today-body { padding: 8px 0 0; }
 .today-quote { padding: 22px 22px 6px; }
 .dayline { list-style: none; margin: 0; padding: 18px 22px 8px; position: relative; }
 .dayline::before { content: ""; position: absolute; left: 31px; top: 34px; bottom: 40px; width: 2px; border-radius: 2px;
   background: linear-gradient(180deg, var(--dawn), var(--day) 50%, var(--dusk)); opacity: .45; }
+.dayline.late::before { background: linear-gradient(180deg, var(--dusk), var(--day) 50%, var(--dawn)); }
 .node { position: relative; display: grid; grid-template-columns: 20px 1fr; gap: 16px; padding: 14px 0 22px; }
 .node.n-dawn { --accent: var(--dawn); }
 .node.n-day { --accent: var(--day); --on-accent: #06202b; }
@@ -204,6 +204,12 @@ p { margin: 0; }
 .habit-level-text { color: var(--soft); font-size: 14.5px; }
 .habit-status { color: var(--muted); font-size: 13.5px; }
 .habit-status.warn { color: var(--ember); font-weight: 560; }
+.habit-side { display: grid; gap: 6px; justify-items: end; flex: none; }
+.habit-streak { color: var(--muted); font-size: 13.5px; font-weight: 560; white-space: nowrap; }
+.habit-streak.on { color: var(--dawn); }
+.habit-runs { display: flex; gap: 10px; align-items: baseline; }
+.habit-best { color: var(--muted); font-size: 13.5px; white-space: nowrap; }
+.habit.compact .habit-top { align-items: baseline; }
 .strip { display: grid; grid-template-columns: repeat(14, 7px); gap: 3px; padding-top: 6px; flex: none; }
 .cell { width: 7px; height: 16px; border-radius: 3px; background: var(--raise2); }
 .cell.off { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
@@ -229,11 +235,6 @@ p { margin: 0; }
 .log-tags { color: var(--day); font-size: 13.5px; font-weight: 560; }
 .log.mini li { display: grid; grid-template-columns: 62px 1fr; gap: 10px; padding: 3px 0; font-size: 15px; color: var(--soft); }
 
-.fab { position: fixed; right: 16px; bottom: calc(var(--nav-h) + var(--safe-b) + 14px); z-index: 35; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; border: 0;
-  background: var(--dawn); color: var(--on-accent); box-shadow: 0 8px 26px rgba(0, 0, 0, .5); }
-.fab-plus { font-size: 30px; line-height: 1; font-weight: 400; margin-top: -2px; }
-.fab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-@media (min-width: 700px) { .fab { right: calc(50% - 320px); } }
 
 .rt-list { display: grid; gap: 8px; }
 .rt-row { display: grid; grid-template-columns: 108px minmax(0, 1fr) 36px; gap: 8px; align-items: center; }
@@ -551,10 +552,105 @@ body.flow-open .toast { bottom: calc(var(--safe-b) + 92px); }
   .orb { transition: none !important; }
 }
 
-/* ---------- Larger screens (Fold opened, desktop) ---------- */
-@media (min-width: 700px) {
-  .greet { font-size: 56px; }
-  .sky { min-height: 360px; }
-  .page-head { padding-top: calc(var(--safe-t) + 48px); }
+/* ---------- Today: pages to swipe when folded ---------- */
+.screen-today { height: calc(100dvh - var(--nav-h) - var(--safe-b)); display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+.screen-today > .panes { max-width: none; margin: 0; min-height: 0; min-width: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.screen-today .pane-do { display: contents; }
+.screen-today .pane-day, .screen-today .page { flex: 0 0 100%; min-width: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scroll-snap-align: start; scroll-snap-stop: always; scrollbar-width: none; padding-bottom: 28px;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+.screen-today ::-webkit-scrollbar { display: none; }
+.pager { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 22px 4px; }
+.pager-tabs { flex: 1; display: grid; grid-template-columns: repeat(3, auto); gap: 2px; padding: 3px; background: var(--raise); border-radius: 14px; }
+.pager-b { min-height: 40px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); font-size: 14.5px; font-weight: 560; font-stretch: 106%; padding: 0 6px; transition: background .15s ease, color .15s ease; }
+.pager-b.on { background: var(--raise2); color: var(--text); }
+.pager-n { color: var(--day); margin-left: 6px; font-size: 13px; }
+.pager-n:empty { display: none; }
+.pager-log { flex: none; width: 46px; height: 46px; border-radius: 14px; border: 0; background: var(--dawn); color: var(--on-accent); font-size: 26px; line-height: 1; display: grid; place-items: center; }
+.pager-log span { margin-top: -3px; }
+
+.screen-today .dayline { padding: 10px 22px 0; }
+.screen-today .dayline::before { top: 28px; }
+.screen-today .node { padding: 8px 0 12px; }
+.screen-today .node-sum { margin: 4px 0 10px; font-size: 15px; }
+.screen-today .today-quote { padding: 8px 22px; }
+.screen-today .today-quote blockquote { font-size: 15.5px; }
+/* The how-it-works lines are for the first few days. Here the buttons speak for themselves. */
+.pane-day .n-day .node-sum { display: none; }
+.pane-day .n-day .node-sum + .row, .pane-day .log-wrap { margin-top: 10px; }
+.pane-day .n-dusk:not(.now):not(.done) .node-sum { display: none; }
+.pane-day .n-dusk:not(.now):not(.done) .btn { margin-top: 10px; }
+.pane-day .n-day .btn.ghost { padding: 0 4px; }
+.pane-day .node .btn.primary:not(.small) { min-height: 46px; }
+.pane-day .routine-wrap { margin-top: 6px; }
+.pane-day .routine-wrap .row { gap: 0 20px; }
+.pane-day .routine-wrap .text-btn { margin-left: 0; }
+.page { list-style: none; margin: 0; padding: 10px 22px 28px; }
+.page .node { grid-template-columns: minmax(0, 1fr); }
+.page .dot { display: none; }
+.habit.compact .habit-top { flex-wrap: wrap; gap: 0 12px; }
+
+/* Folded, the two sides of Habits, Journal and Why just stack. */
+.sides > .panes > .pane:first-child > .block:first-child { border-top: 0; }
+.sides > .sides-head + .panes > .pane:first-child > .block:first-child { border-top: 1px solid var(--line); }
+
+/* ---------- Update notice ---------- */
+.update { position: fixed; left: 12px; right: 12px; bottom: calc(var(--nav-h) + var(--safe-b) + 12px); z-index: 50; max-width: 460px; margin: 0 auto; display: flex; align-items: center; gap: 6px;
+  background: var(--raise2); border: 1px solid var(--line2); border-radius: 16px; padding: 10px 10px 10px 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); animation: rise .25s ease both; }
+.update span { flex: 1; font-size: 15px; }
+
+/* ---------- Opened out ----------
+   Goes by the screen's shape, not just its width: the Fold's inner screen is close to square, its cover screen is tall and narrow.
+   Anything wide enough (a desktop window) gets this too. This is the only place the switch is made. */
+@media (min-width: 600px) and (min-aspect-ratio: 7/10), (min-width: 760px) {
+  :root { --nav-h: 0px; --rail: 84px; }
+  body { padding-left: var(--rail); padding-bottom: var(--safe-b); }
+  #nav { right: auto; top: 0; width: var(--rail); height: auto; padding: calc(var(--safe-t) + 12px) 0 calc(var(--safe-b) + 12px); overflow-y: auto; scrollbar-width: none;
+    grid-template-columns: 1fr; align-content: safe center; gap: 14px; border-top: 0; border-right: 1px solid var(--line); background: var(--night); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .tab { padding: 10px 0; }
+  .tab-reset .ico, .tab-reset .tab-label { margin-top: 0; }
+  .toast, .update { margin-left: auto; }
+  .update { left: calc(var(--rail) + 12px); margin-right: auto; }
+
+  /* Both kinds of two-sided screen: fixed head, and each side scrolls on its own if it needs to. */
+  .screen-today, .sides { height: calc(100dvh - var(--safe-b)); display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .screen-today > .panes, .sides > .panes { max-width: 1180px; width: 100%; margin: 0 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); overflow: hidden; scroll-snap-type: none; }
+  .screen-today .pane, .sides .pane { display: block; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: none; padding: 10px 0 28px;
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+  .sides .pane::-webkit-scrollbar { display: none; }
+  .pane + .pane { border-left: 1px solid var(--line); }
+
+  .pager { display: none; }
+  .sky { min-height: calc(var(--safe-t) + 148px); padding: calc(var(--safe-t) + 10px) 28px 18px; }
+  .sky-top, .sky-text { max-width: none; }
+  .greet { font-size: 38px; }
+  .sun { left: calc(62% + var(--sx) * 30%); top: calc(94% - var(--sy) * 48%); }
+  .moon { left: 80%; top: 70%; }
+  .screen-today .dayline { padding: 8px 22px 0 24px; }
+  .screen-today .dayline::before { left: 33px; }
+  .screen-today .today-quote { padding-left: 24px; }
+  .screen-today > .panes { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); }
+  .screen-today .page { overflow: visible; padding: 8px 24px 0 22px; -webkit-mask-image: none; mask-image: none; }
+  .screen-today .page + .page { margin-top: 6px; }
+  .screen-today .page + .page .node { border-top: 1px solid var(--line); padding-top: 18px; }
+
+  .sides > .page-head, .sides > .sides-head { max-width: 1180px; width: 100%; border-bottom: 1px solid var(--line); }
+  .page-head { padding: calc(var(--safe-t) + 22px) 28px 16px; }
+  .sides .page-head { padding-left: 24px; padding-right: 24px; }
+  .sides .block { padding: 18px 24px; }
+  .sides-head .page-head { padding-bottom: 4px; }
+  .sides .habits-sum { padding-top: 4px; }
+  .sides > .panes > .pane > .block:first-child, .sides > .sides-head + .panes > .pane:first-child > .block:first-child { border-top: 0; }
+  .sides .why-purpose .why-shown p { font-size: 18.5px !important; }
+  .sides .soul-q.big blockquote { font-size: 21px; }
 }
-.screen-today { padding-bottom: 84px; }
+/* The same shape with the display zoomed in: a slimmer rail leaves more for the two sides. */
+@media (min-width: 600px) and (max-width: 719px) and (min-aspect-ratio: 7/10) {
+  :root { --rail: 72px; }
+  .greet { font-size: 30px; }
+  .sun { left: calc(76% + var(--sx) * 18%); }
+  .screen-today .dayline { padding-left: 16px; padding-right: 14px; }
+  .screen-today .dayline::before { left: 25px; }
+  .screen-today .page { padding-left: 16px; padding-right: 16px; }
+  .screen-today .node { gap: 12px; }
+  .sides .block, .sides .page-head { padding-left: 16px; padding-right: 16px; }
+}

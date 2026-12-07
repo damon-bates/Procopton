@@ -8,11 +8,20 @@ A private, phone-first app for:
 - **Evening review** (in the style of Seneca): six life areas scored 1–10, what went well, where you fell short, your 1%, and tomorrow's top 3.
 - **Reset**: an SOS for trigger moments (breathing with vibration, grounding, "is this actually true?", and a held message), then a full debrief: trace the sequence, find the unmet need, hold the boy, respond as the man. Debriefs build a trigger map of your patterns over time.
 - **Inner voice**: your own recorded morning message, a quick Catch it for harsh self-talk (which side showed up, what you needed, what’s true), an evening check on whether the voice was fair, a guided Meet the critic session, patterns over 30 days, and a summary you can edit and share with a psychologist.
-- **Habits**: minimum / normal / full levels, scheduled days, the identity each habit votes for, habit stacking, streaks and a don't-miss-twice warning.
+- **Habits**: minimum / normal / full levels, scheduled days, the identity each habit votes for, habit stacking, current and best streaks, a don't-miss-twice warning, and a days-since count once you've missed two.
 - **Plan**: a workday and day-off routine with what's now and next, a to-do list that feeds your morning top 3, and a quick log for touching base through the day.
 - **Why**: purpose, identity, goals, affirmations and anti-vision.
 - **Journal**: 30-day trends for each area.
 - **Send to Claude**: pick a date range and sections, then share a clean summary to the Claude app.
+
+## Folded and unfolded
+
+The layout follows the shape of the screen and switches the moment the phone opens or closes.
+
+- **Folded** (tall and narrow): tabs along the bottom. Today is three pages to swipe between: Day, Habits and To-dos.
+- **Unfolded** (close to square, or any wide window): tabs down the left. Today, Habits, Journal and Why each show two sides at once.
+
+The check-in you need now is always at the top of Today.
 
 ## Privacy
 
@@ -26,7 +35,7 @@ There is no account, server or database. Everything you enter, voice recordings 
 
 ## Updating
 
-Change the files, bump `VERSION` in `sw.js` and `P.VERSION` in `js/app.js`, then push. Phones pick up the new version the next time the app opens with signal.
+Change the files, bump `VERSION` in `sw.js` and `P.VERSION` in `js/app.js`, then push. The app checks for a new version when it opens or comes back to the front, and shows a notice with an **Update** button when one is ready.
 
 ## Credits
 
