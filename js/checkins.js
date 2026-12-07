@@ -32,11 +32,15 @@ window.P = window.P || {};
     const why = await P.kv.get("why", {});
     const q = P.quoteFor("morning");
     const todoPicks = P.getTodos ? P.openTodosFor(await P.getTodos(), key).map((x) => x.title) : [];
+    const proof = P.lastOnePercent(await P.allDays(), key);
+    const hasVoice = !!(await P.getRec("morning"));
     const soulToday = P.getSoul ? P.soulOfDay(await P.getSoul()) : null;
 
     const steps = [
       { id: "pulse", section: "Morning", title: "How are you starting the day?", help: "Quick and honest. Nobody else sees this.",
         render: () => h("div", { class: "stack" }, C.pulse.map((p) => P.gauge({ label: p.name, value: m.pulse[p.id], onChange: (v) => (m.pulse[p.id] = v) }))) },
+      { id: "voice", section: "Morning", title: "Hear it from yourself.", help: hasVoice ? "Press play, or read it out loud." : "Read it out loud. Or record it once and start every morning with your own voice.",
+        render: (ctx) => { const x = P.morningVoice({ proof, showPhoneVoice: true }); ctx.onLeave(x.leave); return x.el; } },
       { id: "line", section: "Morning", kicker: "Today’s line",
         render: () => h("div", { class: "stack" }, P.quote(q, "big"),
           h("p", { class: "q-help" }, "Marcus Aurelius started his days like this: remind yourself what the day might bring, and decide in advance who you’ll be when it does.")) },
@@ -115,6 +119,8 @@ window.P = window.P || {};
           P.area({ label: "What did I do well?", value: e.wentWell, onInput: (v) => (e.wentWell = v) }),
           P.area({ label: "Where did I fall short?", value: e.fellShort, onInput: (v) => (e.fellShort = v) }),
           P.area({ label: "What will I do better tomorrow?", value: e.better, onInput: (v) => (e.better = v) })) },
+      { id: "voice", section: "Evening", title: "How did the voice go today?",
+        render: () => P.eveningVoice(e, (day.catches || []).slice()) },
       { id: "triggers", section: "Evening", title: "Did anything set you off today?",
         render: (ctx) => {
           const box = h("div", { class: "stack" });

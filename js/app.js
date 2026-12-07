@@ -13,18 +13,23 @@ window.P = window.P || {};
     { id: "journal", label: "Journal", icon: "journal" },
     { id: "why", label: "Why", icon: "why" }
   ];
-  const routes = tabs.map((t) => t.id).concat(["more"]);
+  const routes = tabs.map((t) => t.id).concat(["more", "voice"]);
   P.go = (hash) => { if (location.hash !== hash) location.hash = hash; else P.route(); };
   P.route = async function route() {
     const hash = location.hash || "#/today";
     const id = (hash.replace("#/", "").split("?")[0]) || "today";
     if (id === "sos") { history.replaceState(null, "", "#/reset"); paintNav("reset"); await render("reset"); if (!document.querySelector(".flow")) P.startSOS(P.isLocked()); return; }
+    if (id === "catch") { history.replaceState(null, "", "#/today"); paintNav("today"); await render("today"); openCatch(); return; }
     const tab = routes.includes(id) ? id : "today";
     paintNav(tab);
     await render(tab);
   };
+  /* Catch it shows private lines, so on a locked phone it waits for the PIN. */
+  let catchWaiting = false;
+  function openCatch() { if (lockUI) catchWaiting = true; else if (!document.querySelector(".flow:not(.out)")) P.startCatch(); }
   async function render(tab) {
     const v = view();
+    if (P.onLeaveScreen) { const leave = P.onLeaveScreen; P.onLeaveScreen = null; leave(); }
     try { P.habitCache = await P.getHabits(true); } catch (e) {}
     const fresh = h("div", { class: "screen screen-" + tab });
     try { await P.screens[tab](fresh); }
@@ -121,6 +126,9 @@ window.P = window.P || {};
         ? (habitsToday.length ? h("div", { class: "habit-list compact" }, habitsToday.map((x) => P.habitRow(x, byKey, key, { compact: true, onChange: () => P.route() }))) : h("p", { class: "node-sum" }, "Nothing scheduled today. Rest is part of it."))
         : h("div", null, h("p", { class: "node-sum" }, "Pick two or three small habits to build."), P.btn("Set up habits", () => P.go("#/habits"), "small outline")));
 
+    const voice = await P.voiceNode(day);
+    const voiceNode = node("n-day", "Inner voice", voice.meta, voice.body);
+
     const logNode = node("n-day", "Log", (day.log || []).length ? String(day.log.length) : null, P.logNode(day));
 
     const eveningNode = node("n-dusk" + (e ? " done" : (phase === "dusk" || phase === "night" ? " now" : "")), "Evening review", e ? P.fmtTime(e.at) : null,
@@ -134,7 +142,7 @@ window.P = window.P || {};
       sky(greeting, sub),
       h("div", { class: "today-body" },
         P.quote(q, "today-quote"),
-        h("ol", { class: "dayline", "aria-label": "Your day" }, morningNode, routineNode, listNode, habitsNode, logNode, eveningNode),
+        h("ol", { class: "dayline", "aria-label": "Your day" }, morningNode, voiceNode, routineNode, listNode, habitsNode, logNode, eveningNode),
         why.purpose ? h("section", { class: "block why-mini" }, h("h2", { class: "block-title" }, "Why you’re doing this"), h("p", null, why.purpose), h("a", { href: "#/why", class: "text-link" }, "Open your why")) : null,
         nudge),
       h("button", { type: "button", class: "fab", onclick: P.openLog, "aria-label": "Log something" }, h("span", { class: "fab-plus", "aria-hidden": "true" }, "+")));
@@ -203,6 +211,7 @@ window.P = window.P || {};
       });
       v.append(hs);
     }
+    v.append(h("section", { class: "block" }, h("h2", { class: "block-title" }, "Inner voice"), h("p", { class: "q-help" }, "What it says, when it hits, and how you’re talking to yourself over time."), h("a", { href: "#/voice", class: "text-link" }, "See the patterns")));
     v.append(h("section", { class: "block" }, h("h2", { class: "block-title" }, "Days"),
       h("div", { class: "rows" }, days.slice(0, 120).map((d) => {
         const e = d.evening && d.evening.at ? d.evening : null, m = d.morning && d.morning.at ? d.morning : null;
@@ -225,6 +234,8 @@ window.P = window.P || {};
     return el;
   }
 
+  P.spark = spark;
+
   P.habitCache = [];
   P.habitLines = (d) => {
     const all = P.habitCache || [];
@@ -243,6 +254,8 @@ window.P = window.P || {};
       ["Trained or moved", e.at ? (e.moved ? "Yes" : "No") : ""],
       ["Did well", e.wentWell], ["Fell short", e.fellShort], ["Better tomorrow", e.better],
       ["Triggered", e.triggered ? e.triggered + (e.triggerNote ? `. ${e.triggerNote}` : "") : ""],
+      ["Inner voice", (d.catches || []).map((x) => `${P.fmtTime(x.at)}  ${x.line}${x.answer ? `\nI said back: ${x.answer}` : ""}`).join("\n")],
+      ["How I talked to myself", e.voiceScore ? `${e.voiceScore} out of 10` : ""], ["The voice was", e.voice ? (P.voiceContent.fair.find((x) => x.id === e.voice) || { name: "" }).name : ""], ["The useful bit", e.voiceLesson],
       ["My 1%", e.onePercent], ["Tomorrow’s top 3", (e.tomorrow || []).filter(Boolean).join("\n")],
       ["Habits", P.habitLines ? P.habitLines(d).join("\n") : ""],
       ["Log", (d.log || []).map((x) => `${P.fmtTime(x.at)}  ${[x.tags.join(", "), x.text].filter(Boolean).join(". ")}`).join("\n")]
@@ -324,7 +337,7 @@ window.P = window.P || {};
       P.input({ label: "Link to Ryan’s resourcing hold", type: "url", placeholder: "Paste the link once you’ve downloaded it", value: S.holdUrl, onInput: (x) => P.saveSettings({ holdUrl: x.trim() }) })));
 
     v.append(h("section", { class: "block form" }, h("h2", { class: "block-title" }, "Backup"),
-      h("p", { class: "q-help" }, `Everything is stored on this phone only. ${persisted ? "Your phone has marked it to be kept." : ""} Back up every week or two and save the file to Google Drive, so a lost or reset phone doesn’t take your history with it.`),
+      h("p", { class: "q-help" }, `Everything is stored on this phone only. ${persisted ? "Your phone has marked it to be kept." : ""} Back up every week or two and save the file to Google Drive, so a lost or reset phone doesn’t take your history with it. Your voice recordings are included.`),
       S.lastBackup ? h("p", { class: "q-help small" }, `Last backup: ${new Date(S.lastBackup).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" })}.`) : null,
       h("div", { class: "row" }, P.btn("Back up now", P.backup, "outline"), P.btn("Restore a backup", P.restore, "ghost"))));
 
@@ -334,7 +347,7 @@ window.P = window.P || {};
 
     v.append(h("section", { class: "block about" }, h("h2", { class: "block-title" }, "About"),
       h("p", null, "Procopton, from the Greek for “one who is making progress.” Epictetus used it for the student who hasn’t arrived, but is moving."),
-      h("p", { class: "q-help small" }, "Reset follows the five-step trigger process taught by Ryan Mosby White, in our own words. Stoic lines are from public-domain translations by George Long, Richard M. Gummere and Aubrey Stewart."),
+      h("p", { class: "q-help small" }, "Reset follows the five-step trigger process taught by Ryan Mosby White, in our own words. Inner voice draws on Connor Beaton’s talk on the inner critic. Stoic lines are from public-domain translations by George Long, Richard M. Gummere and Aubrey Stewart."),
       h("p", { class: "q-help small" }, "Version " + P.VERSION),
       P.btn("Erase everything", P.eraseAll, "small ghost danger")));
   };
@@ -360,7 +373,7 @@ window.P = window.P || {};
       title: "Enter your PIN", lockScreen: true,
       onDone: async (pin, ui) => {
         const hash = await P.hashPin(pin, P.settings.pinSalt);
-        if (hash === P.settings.pinHash) { ui.close(); lockUI = null; P.ssSet("p-unlocked", String(Date.now())); P.route(); }
+        if (hash === P.settings.pinHash) { ui.close(); lockUI = null; P.ssSet("p-unlocked", String(Date.now())); await P.route(); if (catchWaiting) { catchWaiting = false; openCatch(); } }
         else { ui.shake(); ui.reset("Wrong PIN. Try again"); }
       }
     });
@@ -405,7 +418,7 @@ window.P = window.P || {};
   /* ---------- Send to Claude ---------- */
   P.openExport = async function openExport({ from, to }) {
     const today = P.todayKey();
-    const st = { from: from || P.addDays(today, -6), to: to || today, morning: true, evening: true, extras: true, resets: false, why: false, note: "" };
+    const st = { from: from || P.addDays(today, -6), to: to || today, morning: true, evening: true, extras: true, resets: false, voice: false, why: false, note: "" };
     const body = h("div", { class: "stack" });
     const range = P.chips({ options: ["Today", "Last 7 days", "Last 30 days"], selected: from ? [] : ["Last 7 days"], single: true,
       onChange: (x) => { const n = { Today: 0, "Last 7 days": 6, "Last 30 days": 29 }[x[0]]; if (n !== undefined) { st.from = P.addDays(today, -n); st.to = today; fromI.querySelector("input").value = st.from; toI.querySelector("input").value = st.to; } } });
@@ -416,6 +429,7 @@ window.P = window.P || {};
       P.toggle({ label: "Evening reviews", value: st.evening, onChange: (x) => (st.evening = x) }),
       P.toggle({ label: "Habits, to-dos and log", value: st.extras, onChange: (x) => (st.extras = x) }),
       P.toggle({ label: "Reset entries", hint: "Your triggers and debriefs. Off by default.", value: st.resets, onChange: (x) => (st.resets = x) }),
+      P.toggle({ label: "Inner voice", hint: "What it said, your answers and Meet the critic. Off by default.", value: st.voice, onChange: (x) => (st.voice = x) }),
       P.toggle({ label: "My why", value: st.why, onChange: (x) => (st.why = x) }),
       P.area({ label: "A note to Claude (optional)", value: st.note, onInput: (x) => (st.note = x), rows: 2, placeholder: "Help me look at this week and plan tomorrow." }));
     P.sheet({
@@ -477,6 +491,8 @@ window.P = window.P || {};
         if (e.fellShort) L.push(`- Fell short: ${e.fellShort}`);
         if (e.better) L.push(`- Better tomorrow: ${e.better}`);
         if (e.triggered) L.push(`- Triggered: ${e.triggered}${e.triggerNote ? `. ${e.triggerNote}` : ""}`);
+        if (e.voiceScore) L.push(`- How I talked to myself: ${e.voiceScore} out of 10`);
+        if (e.voiceLesson) L.push(`- Useful bit from the inner critic: ${e.voiceLesson}`);
         if (e.onePercent) L.push(`- My 1%: ${e.onePercent}`);
         if (e.tomorrow && e.tomorrow.some(Boolean)) L.push(`- Tomorrow's top 3: ${e.tomorrow.filter(Boolean).join("; ")}`);
       }
@@ -517,6 +533,7 @@ window.P = window.P || {};
         });
       }
     }
+    if (st.voice) L.push(...(await P.voiceExport(a, b)));
     if (L.length <= 2) L.push("", "(No entries in this range.)");
     L.push("", "_Sent from Procopton._");
     return L.join("\n");
@@ -592,7 +609,7 @@ window.P = window.P || {};
   }
 
   /* ---------- Boot ---------- */
-  P.VERSION = "1.2.0";
+  P.VERSION = "1.3.0";
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); P.installPrompt = e; });
   window.addEventListener("hashchange", () => P.route());
   async function boot() {
@@ -601,6 +618,8 @@ window.P = window.P || {};
     if ("speechSynthesis" in window) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => speechSynthesis.getVoices(); }
     const wantsSOS = location.hash.startsWith("#/sos");
     if (wantsSOS) { history.replaceState(null, "", "#/reset"); }
+    const wantsCatch = location.hash.startsWith("#/catch");
+    if (wantsCatch) { history.replaceState(null, "", "#/today"); }
     await P.route();
     if (P.settings.pinHash) {
       const last = Number(P.ssGet("p-unlocked") || 0);
@@ -608,6 +627,7 @@ window.P = window.P || {};
     }
     if (wantsSOS) P.startSOS(P.isLocked());
     else if (!P.settings.onboarded) onboard();
+    else if (wantsCatch) openCatch();
     if (P.memoryOnly) setTimeout(() => P.toast("Preview mode: nothing you enter here is saved."), 900);
     document.documentElement.classList.add("ready");
   }
