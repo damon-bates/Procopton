@@ -283,6 +283,7 @@ input[type=time] { width: 100%; background: var(--raise); border: 1px solid var(
 .rec-more { margin-top: -4px; }
 .rec-note { color: var(--ember); font-size: 15px; }
 .voice-add { margin-top: 12px; }
+.side-about span { display: block; }
 .list-meta.said-back { color: var(--day); }
 .critic-sum summary { cursor: pointer; color: var(--accent); font-weight: 560; padding: 8px 0; }
 .critic-sum .detail { padding: 8px 0 4px; }

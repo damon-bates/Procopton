@@ -26,6 +26,15 @@ window.P = window.P || {};
     ],
     moves: ["Fix it now", "Learn from it, move on", "Do the minimum", "Nothing to fix, let it go"],
     places: ["At work", "Driving", "Training", "Home alone", "With people", "On my phone", "In bed"],
+    sides: [
+      { name: "The critic", line: "Gets stuck into me." },
+      { name: "The fighter", line: "Fires up when something feels unfair or unsafe." },
+      { name: "The switch-off", line: "Goes numb, scrolls, checks out." },
+      { name: "The big fixer", line: "Builds a huge plan to outrun the feeling." },
+      { name: "The younger side", line: "Feels small, hurt or overlooked." },
+      { name: "The healthy adult", line: "Steady. Sees it for what it is." }
+    ],
+    needs: ["Rest", "To feel safe", "Respect", "Someone to talk to", "To be noticed", "Some space", "Some kindness", "A bit of control"],
     fair: [
       { id: "fair", name: "Fair point, badly said", line: "There’s something in it. Keep the lesson, drop the insult." },
       { id: "abuse", name: "Just abuse", line: "Nothing to learn from it. Let it go." },
@@ -70,6 +79,10 @@ window.P = window.P || {};
     const d = days.find((x) => x.key < key && x.key >= from && x.evening && x.evening.onePercent && x.evening.onePercent.trim());
     return d ? { text: d.evening.onePercent.trim(), label: d.key === P.addDays(key, -1) ? "Yesterday’s 1%" : `Your 1% from ${P.fmtDay(d.key, { weekday: "long" })}` } : null;
   };
+
+  /* Older catches don’t have sides or needs, so always read them through these. */
+  P.catchSides = (c) => (c.sides || []).join(", ");
+  P.catchNeeds = (c) => [(c.needs || []).join(", "), (c.needNote || "").trim()].filter(Boolean).join(". ");
 
   /* ---------- When it’s more than criticism ---------- */
   const HEAVY = /\b(kill(ing)? (my|your)self|suicid\w*|end (it all|my life|your life|it)\b|better off (dead|without (me|you))|(hurt|harm|cut)(ting|ing)? (my|your)self|(want|wanna|deserve|ought|should) (to )?(die|be dead)|(don['’]?t|not) deserve to (live|be here)|no (point|reason) (in )?(living|to live|being here))/i;
@@ -228,7 +241,7 @@ window.P = window.P || {};
     const own = mine.slice().sort((a, b) => (uses[b.id] || 0) - (uses[a.id] || 0) || (a.added < b.added ? 1 : -1));
     const spare = own.length >= 6 ? [] : V.starters.filter((s) => !own.some((o) => o.id === s.id || norm(o.text) === norm(s.text)));
     const lines = own.concat(spare).slice(0, Math.max(8, Math.min(own.length, 12)));
-    const c = { id: P.uid(), at: new Date().toISOString(), lineId: "", line: "", answer: "", move: "", place: "" };
+    const c = { id: P.uid(), at: new Date().toISOString(), lineId: "", line: "", sides: [], needs: [], needNote: "", answer: "", move: "", place: "" };
     let typed = "";
 
     const steps = [
@@ -251,6 +264,16 @@ window.P = window.P || {};
           h("button", { type: "button", class: "text-btn muted", onclick: () => { ctx.close(); P.startSOS(false); } }, "This one’s big. Take me to Reset")),
         after: (ctx) => ctx.setNext("Enough", "primary enough"),
         validate: () => { P.buzz([60, 40, 60]); return null; } },
+      { id: "under", section: "Underneath", title: "What was going on underneath?", help: "Tap what fits, or skip it.",
+        render: () => {
+          const about = h("p", { class: "q-help small side-about", "aria-live": "polite" });
+          const paint = () => { about.replaceChildren(...V.sides.filter((s) => c.sides.includes(s.name)).map((s) => h("span", null, `${s.name}: ${s.line.charAt(0).toLowerCase()}${s.line.slice(1)}`))); about.hidden = !c.sides.length; };
+          paint();
+          return h("div", { class: "stack" },
+            h("div", { class: "field" }, h("span", { class: "field-label" }, "Which side showed up?"), P.chips({ options: V.sides.map((s) => s.name), selected: c.sides, onChange: (v) => { c.sides = v; paint(); } }), about),
+            h("div", { class: "field" }, h("span", { class: "field-label" }, "What did I need right then?"), P.chips({ options: V.needs, selected: c.needs, onChange: (v) => (c.needs = v) })),
+            P.area({ label: "Or in my own words", value: c.needNote, onInput: (v) => (c.needNote = v), rows: 2 }));
+        } },
       { id: "true", section: "Answer it", title: "What’s actually true?", help: "Facts, not a pep talk. Something you believe right now.", nextLabel: "That’s true",
         render: (ctx) => {
           const own = h("div", { class: "row" });
@@ -282,7 +305,7 @@ window.P = window.P || {};
   P.catchRow = function catchRow(c) {
     return h("button", { type: "button", class: "list-row", onclick: () => P.sheet({
       title: `${P.fmtShort(c.key)}, ${P.fmtTime(c.at)}`,
-      body: h("dl", { class: "detail" }, [["It said", c.line], ["I said back", c.answer], ["Next move", c.move], ["Where", c.place]].filter(([, v]) => v).map(([k, v]) => [h("dt", null, k), h("dd", null, v)])),
+      body: h("dl", { class: "detail" }, [["It said", c.line], ["Side that showed up", P.catchSides(c)], ["What I needed", P.catchNeeds(c)], ["I said back", c.answer], ["Next move", c.move], ["Where", c.place]].filter(([, v]) => v).map(([k, v]) => [h("dt", null, k), h("dd", null, v)])),
       actions: [{ label: "Delete", cls: "ghost danger", onClick: async () => { const d = await P.getDay(c.key); d.catches = (d.catches || []).filter((x) => x.id !== c.id); await P.saveDay(d); P.route(); } }, { label: "Close", cls: "primary" }] }) },
       h("span", { class: "list-main" }, h("span", { class: "list-title" }, c.line), h("span", { class: "list-meta" }, `${P.fmtTime(c.at)}${c.answer ? ". " + c.answer : ""}`)));
   };
@@ -291,7 +314,7 @@ window.P = window.P || {};
   P.voiceNode = async function voiceNode(day) {
     const n = (day.catches || []).length, rec = await P.getRec("morning");
     return { meta: n ? `${n} caught` : null, body: [
-      h("p", { class: "node-sum" }, n ? "Catching it is the win, even when the line still stings." : "When it gets stuck into you, catch it and answer it. Twenty seconds."),
+      h("p", { class: "node-sum" }, n ? "Catching it is the win, even when the line still stings." : "When it gets stuck into you, catch it and answer it. Under a minute."),
       h("div", { class: "row" }, P.btn("Catch it", P.startCatch, "small primary"), rec ? P.playButton("morning", rec, "Play my voice", "small outline") : null,
         h("a", { href: "#/voice", class: "btn small ghost" }, rec ? "Open" : "Record my message"))] };
   };
@@ -397,7 +420,7 @@ window.P = window.P || {};
       total: catches.length, week: between(-6, 0), prev: between(-13, -7),
       perDay: keys.map((k) => ((byKey[k] && byKey[k].catches) || []).length), scores,
       lines: tally(catches.map((c) => c.lineId || norm(c.line))).map(([k, n]) => [names[k], n]),
-      times: tally(catches.map(slot)), places: tally(catches.map((c) => c.place)), moves: tally(catches.map((c) => c.move)),
+      sides: tally(catches.flatMap((c) => c.sides || [])), needs: tally(catches.flatMap((c) => c.needs || [])), times: tally(catches.map(slot)), places: tally(catches.map((c) => c.place)), moves: tally(catches.map((c) => c.move)),
       fair: tally(fair).map(([k, n]) => [(V.fair.find((x) => x.id === k) || { name: k }).name, n])
     };
   };
@@ -419,7 +442,7 @@ window.P = window.P || {};
         d !== null && Math.abs(d) >= 0.1 ? h("span", { class: "delta " + (d > 0 ? "up" : "down") }, (d > 0 ? "+" : "") + d.toFixed(1)) : null)), P.spark(p.scores),
         h("p", { class: "q-help small" }, "From your evening reviews. This is the one to watch over three to six months.")));
     }
-    [["What it says most", p.lines, true], ["When it hits", p.times], ["Where you are", p.places], ["What you do next", p.moves], ["Was it fair?", p.fair]].filter(([, l]) => l.length).forEach(([title, list, wrap]) => {
+    [["What it says most", p.lines, true], ["Which side shows up", p.sides], ["What I need", p.needs], ["When it hits", p.times], ["Where you are", p.places], ["What you do next", p.moves], ["Was it fair?", p.fair]].filter(([, l]) => l.length).forEach(([title, list, wrap]) => {
       block.append(h("div", { class: "bars" + (wrap ? " wrap" : "") }, h("h3", null, title), list.map(([k, n]) => h("div", { class: "bar-row" },
         h("span", { class: "bar-k" }, k), h("span", { class: "bar-track" }, h("span", { class: "bar-fill", style: { width: (n / list[0][1]) * 100 + "%" } })), h("span", { class: "bar-v" }, String(n))))));
     });
@@ -435,7 +458,7 @@ window.P = window.P || {};
     criticRows(critic).forEach(([k, v]) => L.push("", k, String(v).trim()));
     if (p.total) {
       L.push("", "Last 30 days", `- Caught it ${p.total} ${p.total === 1 ? "time" : "times"}`);
-      [["Most common", p.lines], ["When", p.times], ["Where", p.places]].forEach(([k, l]) => { if (l.length) L.push(`- ${k}: ${l.slice(0, 3).map(([t, n]) => `${t.replace(/\.$/, "")} (${n})`).join("; ")}`); });
+      [["Most common", p.lines], ["Which side shows up", p.sides], ["What I needed", p.needs], ["When", p.times], ["Where", p.places]].forEach(([k, l]) => { if (l.length) L.push(`- ${k}: ${l.slice(0, 3).map(([t, n]) => `${t.replace(/\.$/, "")} (${n})`).join("; ")}`); });
     }
     const s = p.scores.filter(Boolean);
     if (s.length) L.push(...(p.total ? [] : ["", "Last 30 days"]), `- How I talk to myself, out of 10: ${(s.reduce((t, x) => t + x, 0) / s.length).toFixed(1)} on average over ${s.length} ${s.length === 1 ? "day" : "days"}`);
@@ -452,7 +475,7 @@ window.P = window.P || {};
     const catches = P.allCatches(days).reverse(), rows = criticRows(critic);
     if (!catches.length && !rows.length) return L;
     L.push("", "## Inner voice");
-    catches.forEach((c) => L.push(`- ${P.fmtShort(c.key)}, ${P.fmtTime(c.at)}: it said "${c.line}"${c.answer ? `; I said back "${c.answer}"` : ""}${c.move ? `; next move: ${c.move.toLowerCase()}` : ""}${c.place ? ` (${c.place.toLowerCase()})` : ""}`));
+    catches.forEach((c) => L.push(`- ${P.fmtShort(c.key)}, ${P.fmtTime(c.at)}: it said "${c.line}"${P.catchSides(c) ? `; side: ${P.catchSides(c).toLowerCase()}` : ""}${P.catchNeeds(c) ? `; I needed: ${P.catchNeeds(c)}` : ""}${c.answer ? `; I said back "${c.answer}"` : ""}${c.move ? `; next move: ${c.move.toLowerCase()}` : ""}${c.place ? ` (${c.place.toLowerCase()})` : ""}`));
     if (rows.length) { L.push("**Meet the critic**"); rows.forEach(([k, v]) => L.push(`- ${k}: ${String(v).trim().replace(/\n+/g, " ")}`)); }
     return L;
   };

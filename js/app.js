@@ -254,7 +254,7 @@ window.P = window.P || {};
       ["Trained or moved", e.at ? (e.moved ? "Yes" : "No") : ""],
       ["Did well", e.wentWell], ["Fell short", e.fellShort], ["Better tomorrow", e.better],
       ["Triggered", e.triggered ? e.triggered + (e.triggerNote ? `. ${e.triggerNote}` : "") : ""],
-      ["Inner voice", (d.catches || []).map((x) => `${P.fmtTime(x.at)}  ${x.line}${x.answer ? `\nI said back: ${x.answer}` : ""}`).join("\n")],
+      ["Inner voice", (d.catches || []).map((x) => `${P.fmtTime(x.at)}  ${x.line}${P.catchSides(x) ? `\nSide: ${P.catchSides(x)}` : ""}${P.catchNeeds(x) ? `\nI needed: ${P.catchNeeds(x)}` : ""}${x.answer ? `\nI said back: ${x.answer}` : ""}`).join("\n")],
       ["How I talked to myself", e.voiceScore ? `${e.voiceScore} out of 10` : ""], ["The voice was", e.voice ? (P.voiceContent.fair.find((x) => x.id === e.voice) || { name: "" }).name : ""], ["The useful bit", e.voiceLesson],
       ["My 1%", e.onePercent], ["Tomorrow’s top 3", (e.tomorrow || []).filter(Boolean).join("\n")],
       ["Habits", P.habitLines ? P.habitLines(d).join("\n") : ""],
@@ -609,7 +609,7 @@ window.P = window.P || {};
   }
 
   /* ---------- Boot ---------- */
-  P.VERSION = "1.3.0";
+  P.VERSION = "1.3.1";
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); P.installPrompt = e; });
   window.addEventListener("hashchange", () => P.route());
   async function boot() {
