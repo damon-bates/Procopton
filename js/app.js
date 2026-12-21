@@ -139,7 +139,7 @@ window.P = window.P || {};
 
     const morningNode = node("n-dawn" + (m ? " done" : (phase === "dawn" ? " now" : "")), "Morning check-in", m ? P.fmtTime(m.at) : null,
       m ? h("p", { class: "node-sum" }, `Sleep ${m.pulse.sleep || "–"}, energy ${m.pulse.energy || "–"}, mood ${m.pulse.mood || "–"}.`)
-        : h("p", { class: "node-sum" }, late ? "Not done today. You can still fill it in." : "Pulse, what’s in your control, what might test you, and your why."),
+        : h("p", { class: "node-sum" }, late ? "Not done today. You can still fill it in." : "Your words out loud, pulse, what’s in your control, what might test you, and your why."),
       P.btn(m ? "View or edit" : "Start morning", P.startMorning, m || late ? "small outline" : "primary"));
 
     const routineNode = node("n-day", P.routineFor(routine, key).name, null, P.routineNode(routine, key));
@@ -280,6 +280,7 @@ window.P = window.P || {};
     const virtue = C.virtues.find((x) => x.id === m.virtue);
     const rows = [
       ["Pulse", m.pulse ? `Sleep ${m.pulse.sleep || "–"}, energy ${m.pulse.energy || "–"}, mood ${m.pulse.mood || "–"}` : ""],
+      ["My words", P.saidWords(m) ? "Said out loud" : ""],
       ["In my control", m.control], ["Not in my control", m.notControl], ["Might test me", m.test], ["How I’ll meet it", m.meet],
       ["Virtue", virtue ? virtue.name + (e.virtueKept ? ` (${e.virtueKept.toLowerCase()})` : "") : ""],
       ["Top 3", (m.top3 || []).filter(Boolean).map((t, i) => ((m.top3Done || [])[i] ? "✓ " : "") + t).join("\n")],
@@ -510,6 +511,7 @@ window.P = window.P || {};
         const virtue = C.virtues.find((x) => x.id === m.virtue);
         L.push("**Morning**");
         if (m.pulse) L.push(`- Pulse: sleep ${m.pulse.sleep || "–"}, energy ${m.pulse.energy || "–"}, mood ${m.pulse.mood || "–"}`);
+        if (P.saidWords(m)) L.push("- Said my words out loud");
         if (m.control) L.push(`- In my control: ${m.control}`);
         if (m.notControl) L.push(`- Not in my control: ${m.notControl}`);
         if (m.test) L.push(`- Might test me: ${m.test}`);
@@ -644,7 +646,7 @@ window.P = window.P || {};
   }
 
   /* ---------- Boot ---------- */
-  P.VERSION = "1.4.0";
+  P.VERSION = "1.5.0";
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); P.installPrompt = e; });
   window.addEventListener("hashchange", () => P.route());
   async function boot() {
