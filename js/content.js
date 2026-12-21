@@ -156,19 +156,13 @@ P.content = {
   whens: [{ id: "morning", name: "Morning" }, { id: "any", name: "Any time" }, { id: "evening", name: "Evening" }],
   weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
 
-  routine: {
-    workDays: [1, 2, 3, 4, 5],
-    work: [["05:00", "Wake, walk, coffee"], ["05:30", "Morning check-in"], ["06:30", "Leave for work"], ["07:30", "Work"], ["17:00", "Home"], ["17:30", "Train or move"], ["19:00", "Dinner"], ["20:00", "Evening review"], ["21:00", "Lights out"]],
-    off: [["06:00", "Wake, walk, coffee"], ["06:30", "Morning check-in"], ["08:00", "Train or move"], ["10:00", "Build something of my own"], ["13:00", "Free time"], ["18:00", "Dinner"], ["20:00", "Evening review"], ["21:00", "Lights out"]]
-  },
-
   logTags: ["Win", "Trained", "Ate well", "Struggled", "Grateful", "Note"],
 
+  /* My words is stored as "affirmations". The man I'm becoming ("identity") was merged into it in v1.6. */
   why: [
     { id: "purpose", title: "My why", prompt: "Why does becoming this man matter to you? Who is it for?", list: false },
-    { id: "identity", title: "The man I’m becoming", prompt: "One line each. Start with “I am a man who…”", list: true },
+    { id: "affirmations", title: "My words", prompt: "The lines you say out loud to start every morning check-in. One per line, like “I’m the type of man who…”", list: true },
     { id: "goals", title: "This year", prompt: "Your 12-month goals, one per line.", list: true },
-    { id: "affirmations", title: "Affirmations", prompt: "The lines you say out loud to start every morning check-in. One per line.", list: true },
     { id: "anti", title: "If nothing changes", prompt: "Where you end up if you keep doing what you’ve been doing. Be honest.", list: false }
   ]
 };
