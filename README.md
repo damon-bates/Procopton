@@ -4,7 +4,7 @@
 
 A private, phone-first app for:
 
-- **Morning check-in** (in the style of Marcus Aurelius): pulse, what's in your control, what might test you, one virtue, top 3 and your why.
+- **Morning check-in** (in the style of Marcus Aurelius): your affirmations said out loud and ticked off one by one, pulse, what's in your control, what might test you, one virtue, top 3 and your why.
 - **Evening review** (in the style of Seneca): six life areas scored 1–10, what went well, where you fell short, your 1%, and tomorrow's top 3.
 - **Reset**: an SOS for trigger moments (breathing with vibration, grounding, "is this actually true?", and a held message), then a full debrief: trace the sequence, find the unmet need, hold the boy, respond as the man. Debriefs build a trigger map of your patterns over time.
 - **Inner voice**: your own recorded morning message, a quick Catch it for harsh self-talk (which side showed up, what you needed, what’s true), an evening check on whether the voice was fair, a guided Meet the critic session, patterns over 30 days, and a summary you can edit and share with a psychologist.

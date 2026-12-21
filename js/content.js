@@ -168,7 +168,7 @@ P.content = {
     { id: "purpose", title: "My why", prompt: "Why does becoming this man matter to you? Who is it for?", list: false },
     { id: "identity", title: "The man I’m becoming", prompt: "One line each. Start with “I am a man who…”", list: true },
     { id: "goals", title: "This year", prompt: "Your 12-month goals, one per line.", list: true },
-    { id: "affirmations", title: "Affirmations", prompt: "Lines to read back to yourself, one per line.", list: true },
+    { id: "affirmations", title: "Affirmations", prompt: "The lines you say out loud to start every morning check-in. One per line.", list: true },
     { id: "anti", title: "If nothing changes", prompt: "Where you end up if you keep doing what you’ve been doing. Be honest.", list: false }
   ]
 };

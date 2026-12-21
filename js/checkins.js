@@ -2,6 +2,38 @@
 window.P = window.P || {};
 (function () {
   const h = P.h, C = P.content;
+  const lines = (t) => (t || "").split("\n").map((s) => s.trim()).filter(Boolean);
+
+  /* ---------- Your words: the affirmations you say out loud to open the morning ---------- */
+  /* They live on the Why tab (why.affirmations), so they're written in one place and change in one place. */
+  async function saveWords(why, text) {
+    const latest = await P.kv.get("why", {});
+    latest.affirmations = lines(text).join("\n");
+    await P.kv.set("why", latest);
+    Object.assign(why, latest);
+    P.toast("Saved");
+  }
+  function wordsEditor(why, done) {
+    let draft = "";
+    return h("div", { class: "stack" },
+      P.area({ label: "Your words, one per line", value: "", onInput: (v) => (draft = v), rows: 5, placeholder: "I’m the type of man who…" }),
+      h("div", { class: "row" }, P.btn("Save my words", async () => {
+        if (!lines(draft).length) { P.toast("Write at least one line first."); return; }
+        await saveWords(why, draft); done();
+      }, "small primary")),
+      h("p", { class: "q-help small" }, "You only write them once. Change them any time from here or the Why tab."));
+  }
+  function editWords(why, done) {
+    let draft = why.affirmations || "";
+    P.sheet({ title: "Your words", body: h("div", { class: "stack" },
+      P.area({ label: "One per line", value: draft, onInput: (v) => (draft = v), rows: 6 })),
+      actions: [{ label: "Cancel", cls: "ghost" },
+        { label: "Save", cls: "primary", onClick: async () => {
+          if (!lines(draft).length) { P.toast("Keep at least one line."); return true; }
+          await saveWords(why, draft); done();
+        } }] });
+  }
+  P.saidWords = (m) => !!(m && m.said && m.said.length && m.said.every(Boolean));
 
   /* Three priority lines plus tap-to-fill suggestions (from your to-dos or unfinished items). */
   function threeWithPicks(values, onChange, picks, pickLabel) {
@@ -37,6 +69,17 @@ window.P = window.P || {};
     const soulToday = P.getSoul ? P.soulOfDay(await P.getSoul()) : null;
 
     const steps = [
+      { id: "words", section: "Morning", title: "Say your words.",
+        get help() { return lines(why.affirmations).length ? "Out loud, one at a time. Tap each one once you’ve said it." : "Write the lines you want to say out loud every morning. After today, they’ll be waiting here."; },
+        render: (ctx) => {
+          const words = lines(why.affirmations);
+          if (!words.length) return wordsEditor(why, () => ctx.rerender());
+          m.said = words.map((_, i) => !!(m.said && m.said[i]));
+          return h("div", { class: "stack" },
+            h("div", { class: "checklist recite" }, words.map((t, i) => P.checkRow(t, m.said[i], (v) => { m.said[i] = v; }))),
+            h("button", { type: "button", class: "text-btn muted", onclick: () => editWords(why, () => { m.said = []; ctx.rerender(); }) }, "Edit my words"));
+        },
+        validate: (s) => { const words = lines(why.affirmations); return !words.length || words.every((_, i) => s.said && s.said[i]) ? null : "Say each one out loud, then tap it."; } },
       { id: "pulse", section: "Morning", title: "How are you starting the day?", help: "Quick and honest. Nobody else sees this.",
         render: () => h("div", { class: "stack" }, C.pulse.map((p) => P.gauge({ label: p.name, value: m.pulse[p.id], onChange: (v) => (m.pulse[p.id] = v) }))) },
       { id: "voice", section: "Morning", title: "Hear it from yourself.", help: hasVoice ? "Press play, or read it out loud." : "Read it out loud. Or record it once and start every morning with your own voice.",
@@ -57,7 +100,7 @@ window.P = window.P || {};
       { id: "top3", section: "Morning", title: "Your top 3 for today.", help: (yesterday.evening && yesterday.evening.tomorrow && yesterday.evening.tomorrow.some(Boolean)) ? "Carried over from last night’s review. Change anything." : "Three things that would make today a win.",
         render: () => threeWithPicks(m.top3, (v) => (m.top3 = v.slice()), todoPicks, "From your to-do list") },
       { id: "why", section: "Morning", title: "Remember why.", nextLabel: "I’m ready",
-        render: () => P.whyCard(why, true, soulToday) }
+        render: () => P.whyCard(why, false, soulToday) }
     ];
 
     P.flow({
