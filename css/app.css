@@ -386,6 +386,21 @@ input[type=date] { min-height: 50px; min-width: 0; display: block; padding: 13px
 .recite .check { font-size: 20px; font-stretch: 108%; font-weight: 560; line-height: 1.3; padding: 12px 0; align-items: start; }
 .recite .check.on .check-text { color: var(--accent); text-decoration: none; }
 
+/* Keep going: the end of a check-in level. Done counts here; more is an invitation, not a requirement. */
+.keep-going { margin-top: 6px; padding: 16px 18px 18px; border-radius: var(--r-md); display: grid; gap: 4px; justify-items: start;
+  background: color-mix(in srgb, var(--accent) 8%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent); }
+.keep-title { font-size: 17px; font-weight: 620; font-stretch: 108%; color: var(--accent); }
+.keep-going .q-help.small { margin-top: 0; }
+.keep-going .btn { margin-top: 10px; }
+
+/* My words on the Why tab: the recording sits under the lines. */
+.words-rec { display: grid; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.words-rec .q-help.small { margin-top: 0; }
+.old-msg summary { color: var(--muted); font-size: 14.5px; cursor: pointer; }
+.old-msg p { color: var(--soft); font-size: 15.5px; margin-top: 8px; }
+.trend-v.week-n { font-size: 16px; font-weight: 600; }
+.node-sum .lvl-tag { color: var(--soft); font-weight: 600; }
+
 /* ---------- Flow ---------- */
 .flow { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: auto auto 1fr auto; background: var(--night); opacity: 0; transform: translateY(14px); transition: opacity .22s ease, transform .22s ease; }
 .flow.in { opacity: 1; transform: none; }

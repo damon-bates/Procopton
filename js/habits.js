@@ -205,7 +205,8 @@ window.P = window.P || {};
   P.editHabit = async function editHabit(habit) {
     const isNew = !habit;
     const why = await P.kv.get("why", {});
-    const identities = (why.identity || "").split("\n").map((s) => s.trim()).filter(Boolean);
+    /* Pick who this habit makes you from My words, or write your own. */
+    const identities = (why.affirmations || "").split("\n").map((s) => s.trim()).filter(Boolean);
     const st = habit ? JSON.parse(JSON.stringify(habit)) : { id: P.uid(), name: "", identity: "", levels: { min: "", normal: "", full: "" }, days: [0, 1, 2, 3, 4, 5, 6], when: "any", cue: "", created: new Date().toISOString() };
     const idInput = P.input({ label: "Who it makes you", placeholder: "I am a man who…", value: st.identity, onInput: (x) => (st.identity = x) });
     const body = h("div", { class: "stack" },

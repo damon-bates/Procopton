@@ -7,15 +7,6 @@ window.P = window.P || {};
 
   const V = P.voiceContent = {
     boundary: "Enough. Don’t talk to me like that.",
-    script: (name) => [
-      `Morning${name ? ", " + name : ""}. It’s me.`,
-      "That voice might show up today. It’ll say you’re behind, or you’re not good enough. You don’t have to fight it, and you don’t have to believe it.",
-      "If it talks to you like rubbish, say: enough. Then ask: what’s true, and what’s my next move?",
-      "Here’s what’s true. You’re up. You’re doing the work. You’re building something of your own.",
-      "You don’t have to be perfect today. Keep your word to yourself, even if it’s the minimum. If you stuff something up, own it, fix it and move on.",
-      "Talk to yourself like you’d talk to a good mate.",
-      "One percent. Let’s go."
-    ].join("\n\n"),
     starters: [
       { id: "s-stupid", text: "You’re so stupid.", answer: "I made a mistake. One mistake isn’t who I am." },
       { id: "s-never", text: "You never get anything right.", answer: "I got this one wrong. I get plenty right." },
@@ -57,7 +48,9 @@ window.P = window.P || {};
   P.getLines = () => P.kv.get("criticLines", []);
   P.saveLines = (list) => P.kv.set("criticLines", list);
   P.getCritic = () => P.kv.get("critic", {});
-  P.getScript = async () => { const s = await P.kv.get("voiceScript", ""); return s && s.trim() ? s : V.script(P.settings.name); };
+  /* The morning message's script, if you ever wrote your own. Your recording now lives with My words on the Why tab,
+     and this is kept so nothing you wrote goes missing. */
+  P.getOldScript = async () => ((await P.kv.get("voiceScript", "")) || "").trim();
   P.boundaryLine = (critic) => (critic && critic.boundary && critic.boundary.trim()) || V.boundary;
 
   async function upsertLine({ id, text, answer }) {
@@ -209,30 +202,6 @@ window.P = window.P || {};
     return { el: root, leave: () => { gone = true; if (state === "live") stop(false); if (now && now.id === id) P.stopAudio(); } };
   };
 
-  /* ---------- Morning message ---------- */
-  P.morningVoice = function morningVoice({ proof, showPhoneVoice } = {}) {
-    const words = h("div", { class: "script" });
-    const alt = h("div", { class: "row" });
-    const paint = async () => { const s = await P.getScript(); words.replaceChildren(...s.split(/\n\s*\n/).map((p) => h("p", null, p.trim()))); };
-    const paintAlt = (rec) => alt.replaceChildren(...[
-      h("button", { type: "button", class: "text-btn", onclick: edit }, "Edit the words"),
-      showPhoneVoice && !rec && "speechSynthesis" in window ? h("button", { type: "button", class: "text-btn muted", onclick: async () => { P.hush(); P.say(await P.getScript(), { rate: 0.9 }); } }, "Read it to me") : null].filter(Boolean));
-    function edit() {
-      let draft = "";
-      const box = h("div", { class: "stack" });
-      const fillBox = (t) => { draft = t; box.replaceChildren(P.area({ label: "Say it how you’d actually say it", value: t, onInput: (x) => (draft = x), rows: 9 }), h("p", { class: "q-help small" }, "Use your own name and “you”. Leave a blank line between parts. If you change the words, record it again.")); };
-      P.getScript().then(fillBox);
-      P.sheet({ title: "Your morning message", body: box, actions: [
-        { label: "Starter words", cls: "ghost", onClick: () => { fillBox(V.script(P.settings.name)); return true; } },
-        { label: "Cancel", cls: "ghost" },
-        { label: "Save", cls: "primary", onClick: async () => { await P.kv.set("voiceScript", draft.trim()); await paint(); P.toast("Saved"); } }] });
-    }
-    const r = P.recorder({ id: "morning", recordLabel: "Record it in my voice", onChange: paintAlt });
-    paint(); paintAlt(true); P.getRec("morning").then(paintAlt);
-    return { leave: () => { r.leave(); P.hush(); }, el: h("div", { class: "stack" }, r.el,
-      proof ? h("div", { class: "echo proof" }, h("span", { class: "field-label" }, proof.label), h("p", null, proof.text)) : null, words, alt) };
-  };
-
   /* ---------- Catch it ---------- */
   P.startCatch = async function startCatch() {
     const key = P.todayKey();
@@ -315,21 +284,18 @@ window.P = window.P || {};
     const n = (day.catches || []).length, rec = await P.getRec("morning");
     return { meta: n ? `${n} caught` : null, body: [
       h("p", { class: "node-sum" }, n ? "Catching it is the win, even when the line still stings." : "When it gets stuck into you, catch it and answer it. Under a minute."),
-      h("div", { class: "row" }, P.btn("Catch it", P.startCatch, "small primary"), rec ? P.playButton("morning", rec, "Play my voice", "small outline") : null,
-        h("a", { href: "#/voice", class: "btn small ghost" }, rec ? "Open" : "Record my message"))] };
+      h("div", { class: "row" }, P.btn("Catch it", P.startCatch, "small primary"), rec ? P.playButton("morning", rec, "Play my words", "small outline") : null,
+        h("a", { href: "#/voice", class: "btn small ghost" }, "Open"))] };
   };
 
-  /* ---------- Evening ---------- */
-  P.eveningVoice = function eveningVoice(e, catches) {
-    const box = h("div", { class: "stack" }), more = h("div");
+  /* ---------- Evening, full level: was the voice fair? (How you talked to yourself is asked at the normal level.) ---------- */
+  P.eveningFair = function eveningFair(e) {
+    const more = h("div");
     const paint = () => more.replaceChildren(...(e.voice === "fair" || e.voice === "both" ? [P.area({ label: "The useful bit, without the insult", value: e.voiceLesson, onInput: (v) => (e.voiceLesson = v), rows: 2, placeholder: "Next time I’ll…" })] : []));
     paint();
-    box.append(...[
-      catches.length ? h("div", { class: "echo" }, h("span", { class: "field-label" }, catches.length === 1 ? "Caught once today" : `Caught ${catches.length} times today`), h("ul", { class: "log mini" }, catches.map((c) => h("li", null, h("span", { class: "log-t" }, P.fmtTime(c.at)), h("span", { class: "log-x" }, c.line))))) : null,
-      P.gauge({ label: "How I talked to myself", hint: "1 is brutal, 10 is like a good mate", value: e.voiceScore, onChange: (v) => (e.voiceScore = v) }),
-      h("div", { class: "field" }, h("span", { class: "field-label" }, "Was the voice fair?"), P.choices({ options: V.fair, selected: e.voice ? [e.voice] : [], onChange: (v) => { e.voice = v[0]; paint(); } })),
-      more].filter(Boolean));
-    return box;
+    return h("div", { class: "stack" },
+      P.choices({ options: V.fair, selected: e.voice ? [e.voice] : [], onChange: (v) => { e.voice = v[0]; paint(); } }),
+      more);
   };
 
   /* ---------- Meet the critic ---------- */
@@ -507,8 +473,6 @@ window.P = window.P || {};
     const key = P.todayKey();
     const [days, lines, critic] = await Promise.all([P.allDays(), P.getLines(), P.getCritic()]);
     const today = P.allCatches(days.filter((d) => d.key === key));
-    const msg = P.morningVoice({ proof: null, showPhoneVoice: true });
-    P.onLeaveScreen = () => msg.leave();
     const rows = criticRows(critic);
 
     v.append(...[
@@ -518,7 +482,9 @@ window.P = window.P || {};
         h("p", { class: "q-help" }, "When your watch buzzes, ask: what was I just saying to myself? If it was harsh, catch it. If it was quiet, give yourself credit for one real thing."),
         h("p", { class: "q-help small" }, "Driving? Say “enough” out loud, and log it once you’re parked."),
         today.length ? h("div", { class: "rows" }, today.map(P.catchRow)) : null),
-      h("section", { class: "block" }, h("h2", { class: "block-title" }, "My morning message"), msg.el),
+      h("section", { class: "block" }, h("h2", { class: "block-title" }, "My words"),
+        h("p", { class: "q-help" }, "Your words, and your recording of them, live in one place now: My words on the Why tab."),
+        h("a", { href: "#/why", class: "text-link" }, "Open My words")),
       h("section", { class: "block" }, h("h2", { class: "block-title" }, "What it says, and what I say back"),
         lines.length ? h("div", { class: "rows" }, lines.map((x) => h("button", { type: "button", class: "list-row", onclick: () => P.editLine(x) },
           h("span", { class: "list-main" }, h("span", { class: "list-title" }, x.text), h("span", { class: "list-meta" + (x.answer ? " said-back" : "") }, x.answer || "No answer yet. Tap to write one.")),

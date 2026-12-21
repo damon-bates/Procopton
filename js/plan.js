@@ -1,62 +1,7 @@
-/* Procopton — Plan: daily routine (workday / day off), to-dos, and a quick log through the day. */
+/* Procopton — Plan: to-dos and a quick log through the day. (The routine was cut in v1.6: your calendar is the schedule.) */
 window.P = window.P || {};
 (function () {
   const h = P.h, C = P.content;
-
-  /* ---------- Routine ---------- */
-  P.getRoutine = async () => {
-    const r = await P.kv.get("routine", null);
-    if (r) return r;
-    return { workDays: C.routine.workDays.slice(), work: C.routine.work.map(([t, l]) => ({ t, l })), off: C.routine.off.map(([t, l]) => ({ t, l })) };
-  };
-  P.routineFor = (r, key) => (r.workDays.includes(P.dow(key)) ? { kind: "work", name: "Workday", blocks: r.work } : { kind: "off", name: "Day off", blocks: r.off });
-  const mins = (t) => { const [a, b] = (t || "0:0").split(":").map(Number); return a * 60 + (b || 0); };
-  P.fmtClock = (t) => { const m = mins(t); let hr = Math.floor(m / 60), mi = m % 60; const ap = hr >= 12 ? "pm" : "am"; hr = hr % 12 || 12; return `${hr}${mi ? ":" + P.pad(mi) : ""}${ap}`; };
-
-  P.routineNode = function routineNode(r, key) {
-    const day = P.routineFor(r, key);
-    const blocks = day.blocks.slice().sort((a, b) => mins(a.t) - mins(b.t));
-    const now = new Date(); const nm = now.getHours() * 60 + now.getMinutes();
-    const isToday = key === P.keyOf(now) || (now.getHours() < 4 && key === P.addDays(P.keyOf(now), -1));
-    let cur = -1; if (isToday) blocks.forEach((b, i) => { if (mins(b.t) <= nm) cur = i; });
-    let expanded = false;
-    const list = h("ol", { class: "routine" });
-    const paint = () => {
-      list.innerHTML = "";
-      const show = expanded ? blocks.map((b, i) => [b, i]) : blocks.map((b, i) => [b, i]).filter(([, i]) => i >= Math.max(0, cur) && i <= Math.max(0, cur) + 2);
-      show.forEach(([b, i]) => list.append(h("li", { class: "rb" + (i === cur ? " now" : "") + (i < cur ? " past" : "") },
-        h("span", { class: "rb-t" }, P.fmtClock(b.t)), h("span", { class: "rb-l" }, b.l), i === cur ? h("span", { class: "rb-now" }, "Now") : null)));
-      toggle.textContent = expanded ? "Show less" : "See the whole day";
-    };
-    const toggle = h("button", { type: "button", class: "text-btn", onclick: () => { expanded = !expanded; paint(); } });
-    paint();
-    return h("div", { class: "routine-wrap" }, list, h("div", { class: "row" }, toggle, h("button", { type: "button", class: "text-btn muted", onclick: () => P.editRoutine() }, "Edit routine")));
-  };
-
-  P.editRoutine = async function editRoutine() {
-    const r = JSON.parse(JSON.stringify(await P.getRoutine()));
-    let tab = "work";
-    const list = h("div", { class: "rt-list" });
-    const paint = () => {
-      list.innerHTML = "";
-      r[tab].sort((a, b) => mins(a.t) - mins(b.t)).forEach((b, i) => {
-        const t = h("input", { type: "time", value: b.t, "aria-label": "Time" }); t.addEventListener("change", () => (b.t = t.value));
-        const l = h("input", { type: "text", value: b.l, "aria-label": "What happens" }); l.addEventListener("input", () => (b.l = l.value));
-        list.append(h("div", { class: "rt-row" }, t, l, h("button", { type: "button", class: "icon-btn", "aria-label": "Remove", onclick: () => { r[tab].splice(i, 1); paint(); } }, P.svg(P.icons.close))));
-      });
-    };
-    const tabs = P.chips({ options: ["Workday", "Day off"], selected: ["Workday"], single: true, onChange: (x) => { if (!x[0]) return; tab = x[0] === "Workday" ? "work" : "off"; paint(); } });
-    paint();
-    const body = h("div", { class: "stack" }, tabs, list,
-      P.btn("Add a block", () => { r[tab].push({ t: "12:00", l: "" }); paint(); const ins = list.querySelectorAll("input[type=text]"); ins[ins.length - 1] && ins[ins.length - 1].focus(); }, "small outline"),
-      h("div", { class: "field" }, h("span", { class: "field-label" }, "Your workdays"),
-        P.chips({ options: [1, 2, 3, 4, 5, 6, 0].map((d) => C.weekdays[d]), selected: r.workDays.map((d) => C.weekdays[d]), onChange: (x) => (r.workDays = x.map((n) => C.weekdays.indexOf(n))) })));
-    P.sheet({ title: "Your routine", body, actions: [
-      { label: "Reset to default", cls: "ghost", onClick: async () => { if (confirm("Go back to the starting routine?")) { await P.db.del("kv", "routine"); P.route(); } else return true; } },
-      { label: "Cancel", cls: "ghost" },
-      { label: "Save", cls: "primary", onClick: async () => { r.work = r.work.filter((b) => b.l.trim()); r.off = r.off.filter((b) => b.l.trim()); await P.kv.set("routine", r); P.toast("Routine saved"); P.route(); } }
-    ] });
-  };
 
   /* ---------- To-dos ---------- */
   P.getTodos = () => P.kv.get("todos", []);
